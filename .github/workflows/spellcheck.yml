@@ -11,7 +11,7 @@ on:
       container-image:
         required: false
         type: string
-        default: "ghcr.io/bl4ko/ci-tools:latest@sha256:89118d60da45eb90a3c35fc4026b8bf9260c1a5d167d6f9363a14aac442c9163"
+        default: "ghcr.io/bl4ko/ci-tools:latest@sha256:b375b5cab470f62c272890e6f201d6c034c1c07739a2b82562792e0f2a449510"
 jobs:
   spellcheck:
     runs-on: ${{ inputs.runs-on }}
