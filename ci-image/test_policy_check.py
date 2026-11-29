@@ -225,5 +225,24 @@ class WorkflowTest(unittest.TestCase):
             repo.close()
 
 
+
+class TitleTest(unittest.TestCase):
+    def first(self, title):
+        return [m.split(";")[0] for m in pc.check_title(title)]
+
+    def test_title(self):
+        self.assertEqual(pc.check_title("feat(ci)!: add lint workflow"), [])
+        self.assertEqual(pc.check_title("revert: undo x"), [])
+        self.assertEqual(self.first("Add lint workflow."),
+                         ["PR title must be type(scope)!: subject with type one of " + pc.TYPES, "PR title ends with a period"])
+        self.assertEqual(self.first("fix: " + "x" * 68), ["PR title is 73 chars (max 72)"])
+
+    def test_github_revert(self):
+        self.assertEqual(pc.check_title('Revert "feat(ci): add lint workflow"'), [])
+        self.assertEqual(pc.check_title('Revert "Revert "fix: ' + "x" * 60 + '""'), [])
+        self.assertEqual(self.first('Revert "Add lint workflow"'),
+                         ["PR title must be type(scope)!: subject with type one of " + pc.TYPES])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -61,6 +61,10 @@ REF_CONTEXT_RE = re.compile(
 )
 REF_URL_RE = re.compile(r"^(oci://|https?://charts\.bitnami\.com)", re.I)
 MARKER_WORD_RE = re.compile(r"\b(TO[D]O|FIX[M]E|HA[C]K)\b")
+TYPES = "feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert"
+TITLE_RE = re.compile(rf"^({TYPES})(\([^()]+\))?!?: \S")
+REVERT_RE = re.compile(r'^Revert "(.+)"$')
+TITLE_MAX = 72
 
 MSG = {
     "comment": "added {n}-line comment block; keep at most one line for a non-obvious why, put rationale in the PR description",
@@ -75,6 +79,10 @@ MSG = {
     "marker": "{word} marker; do the work now or defer it as an Olympus Todo (todo skill)",
     "concurrency": "workflow has no top-level concurrency; add concurrency: {group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true}",
     "timeout": "job '{job}' has no timeout-minutes; add one sized to its normal run",
+    "title_format": "PR title must be type(scope)!: subject with type one of " + TYPES
+                    + "; edit the title (a revert is revert: <subject> or Revert \"<valid title>\")",
+    "title_length": "PR title is {n} chars (max " + str(TITLE_MAX) + "); shorten it and move detail to the body",
+    "title_period": "PR title ends with a period; remove it",
 }
 
 
@@ -381,10 +389,27 @@ def is_bot(author, base):
     return bool(author) and author in DEFAULT_BOTS + load_config(base).get("bot-authors", [])
 
 
+def check_title(title):
+    m = REVERT_RE.match(title)
+    if m:
+        return check_title(m.group(1))
+    out = []
+    if not TITLE_RE.match(title):
+        out.append(MSG["title_format"])
+    if len(title) > TITLE_MAX:
+        out.append(MSG["title_length"].format(n=len(title)))
+    if title.endswith("."):
+        out.append(MSG["title_period"])
+    return out
+
+
 def report(findings):
     gha = os.environ.get("GITHUB_ACTIONS") == "true"
     for path, n, msg in findings:
-        print(f"::error file={path},line={n}::{msg}" if gha else f"{path}:{n}: {msg}")
+        if not path:
+            print(f"::error title=PR title::{msg}" if gha else f"PR title: {msg}")
+        else:
+            print(f"::error file={path},line={n}::{msg}" if gha else f"{path}:{n}: {msg}")
     return 1 if findings else 0
 
 
@@ -394,7 +419,10 @@ def main(argv=None):
     p.add_argument("--head", default=None)
     p.add_argument("--workflow-scope", choices=["changed", "added"], default="changed")
     p.add_argument("--bot", metavar="AUTHOR", help="exit 0 if AUTHOR is a bot in the base config, else 1")
+    p.add_argument("--pr-title")
     a = p.parse_args(argv)
+    if a.pr_title is not None:
+        return report([("", 0, m) for m in check_title(a.pr_title)])
     base = a.base or os.environ.get("PRE_COMMIT_FROM_REF")
     if a.bot is not None:
         return 0 if is_bot(a.bot, base) else 1

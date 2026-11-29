@@ -81,3 +81,12 @@ jobs:
           scope=added
           if [ "$EVENT" = pull_request ] && ! policy-check --base "$BASE" --bot "$AUTHOR"; then scope=changed; fi
           policy-check --base "$BASE" --head HEAD --workflow-scope "$scope"
+      - name: PR title
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if policy-check --base "$BASE" --bot "$AUTHOR"; then echo "::notice::Bot author $AUTHOR; title not checked"; exit 0; fi
+          policy-check --pr-title "$TITLE"
