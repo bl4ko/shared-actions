@@ -1,0 +1,8 @@
+name: comment-ratchet
+description: Fail when a file has more or fewer code comments than .comment-baseline.json
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+    - shell: sh
+      run: uv run --no-project --with tree-sitter-language-pack==1.28.0 python "$GITHUB_ACTION_PATH/comments.py" check

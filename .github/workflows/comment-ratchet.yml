@@ -1,0 +1,20 @@
+name: comment-ratchet
+permissions:
+  contents: read
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  comments:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./comment-ratchet
+      - run: uv run --no-project --with tree-sitter-language-pack==1.28.0 python comment-ratchet/test_comments.py
