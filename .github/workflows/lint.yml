@@ -32,7 +32,7 @@ on:
         type: string
         default: ""
       bot-authors:
-        description: "PR authors whose changed workflows get only new-file checks."
+        description: "PR authors exempt from the title check; their changed workflows get only new-file checks."
         required: false
         type: string
         default: "Ren0v8r bl4ko-gitops-pin[bot] bl4ko-release-bot[bot]"
@@ -80,3 +80,12 @@ jobs:
           scope=changed
           case " $BOTS " in *" ${AUTHOR:-none} "*) scope=added ;; esac
           policy-check --base "$BASE" --head HEAD --workflow-scope "$scope" --exclude "$EXCLUDE" --pip-allow "$PIP_ALLOW"
+      - name: PR title
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BOTS: ${{ inputs.bot-authors }}
+        run: |
+          case " $BOTS " in *" $AUTHOR "*) echo "::notice::Bot author $AUTHOR; title not checked"; exit 0 ;; esac
+          policy-check --pr-title "$TITLE"

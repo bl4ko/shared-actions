@@ -38,6 +38,9 @@ CADDY_OK_RE = re.compile(r"^ghcr\.io/bl4ko/caddy-(cloudflare|crowdsec)$")
 CLOUDSMITH_CADDY = "dl.cloudsmith.io/public/caddy"
 BITNAMI_RE = re.compile(r"bitnami", re.I)
 MARKER_WORD_RE = re.compile(r"\b(TO[D]O|FIX[M]E|HA[C]K)\b")
+TYPES = "feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert"
+TITLE_RE = re.compile(rf"^({TYPES})(\([^()]+\))?!?: \S")
+TITLE_MAX = 72
 
 MSG = {
     "comment": "added {n}-line comment block; keep at most one line for a non-obvious why, put rationale in the PR description",
@@ -52,6 +55,9 @@ MSG = {
     "marker": "{word} marker; do the work now or defer it as an Olympus Todo (todo skill)",
     "concurrency": "workflow has no top-level concurrency; add concurrency: {group: ${{ github.workflow }}-${{ github.ref }}, cancel-in-progress: true}",
     "timeout": "job '{job}' has no timeout-minutes; add one sized to its normal run",
+    "title_format": "PR title must be type(scope)!: subject with type one of " + TYPES + "; edit the title",
+    "title_length": "PR title is {n} chars (max " + str(TITLE_MAX) + "); shorten it and move detail to the body",
+    "title_period": "PR title ends with a period; remove it",
 }
 
 
@@ -275,6 +281,17 @@ def line_findings(path, text, pip_allow):
     return out
 
 
+def check_title(title):
+    out = []
+    if not TITLE_RE.match(title):
+        out.append(MSG["title_format"])
+    if len(title) > TITLE_MAX:
+        out.append(MSG["title_length"].format(n=len(title)))
+    if title.endswith("."):
+        out.append(MSG["title_period"])
+    return out
+
+
 def collect(base, head="HEAD", exclude=(), pip_allow=(), workflow_scope="changed"):
     cmd = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M", "-U0",
            "--src-prefix=a/", "--dst-prefix=b/"]
@@ -290,7 +307,10 @@ def collect(base, head="HEAD", exclude=(), pip_allow=(), workflow_scope="changed
 def report(findings):
     gha = os.environ.get("GITHUB_ACTIONS") == "true"
     for path, n, msg in findings:
-        print(f"::error file={path},line={n}::{msg}" if gha else f"{path}:{n}: {msg}")
+        if not path:
+            print(f"::error title=PR title::{msg}" if gha else f"PR title: {msg}")
+        else:
+            print(f"::error file={path},line={n}::{msg}" if gha else f"{path}:{n}: {msg}")
     return 1 if findings else 0
 
 
@@ -305,7 +325,10 @@ def main(argv=None):
     p.add_argument("--exclude", action="append", default=[], help="fnmatch globs skipped by content checks")
     p.add_argument("--pip-allow", action="append", default=[], help="fnmatch globs where pip install is allowed")
     p.add_argument("--workflow-scope", choices=["changed", "added"], default="changed")
+    p.add_argument("--pr-title")
     a = p.parse_args(argv)
+    if a.pr_title is not None:
+        return report([("", 0, m) for m in check_title(a.pr_title)])
     base = a.base or os.environ.get("PRE_COMMIT_FROM_REF")
     head = a.head or os.environ.get("PRE_COMMIT_TO_REF") or "HEAD"
     return report(collect(base, head, split_globs(a.exclude), split_globs(a.pip_allow), a.workflow_scope))

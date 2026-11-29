@@ -166,5 +166,15 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(check({".github/workflows/o.yml": old}, head, workflow_scope="added"), [])
 
 
+class TitleTest(unittest.TestCase):
+    def test_title(self):
+        self.assertEqual(pc.check_title("feat(ci)!: add lint workflow"), [])
+        self.assertEqual(pc.check_title("revert: undo x"), [])
+        self.assertEqual([m.split(";")[0] for m in pc.check_title("Add lint workflow.")],
+                         ["PR title must be type(scope)!: subject with type one of " + pc.TYPES,
+                          "PR title ends with a period"])
+        self.assertEqual(pc.check_title("fix: " + "x" * 68)[0].split(";")[0], "PR title is 73 chars (max 72)")
+
+
 if __name__ == "__main__":
     unittest.main()
