@@ -119,6 +119,8 @@ RUN TRIVY_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "64bit" || echo "ARM64") &&
     curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/${TRIVY_VERSION}/trivy_${TRIVY_STRIPPED}_Linux-${TRIVY_ARCH}.tar.gz" \
       | tar -xz -C /usr/local/bin trivy && chmod +x /usr/local/bin/trivy
 
+COPY policy_check.py /usr/local/bin/policy-check
+
 # Non-root user for hardened ARC workflow pods
 RUN groupadd -g 1001 runner && \
     useradd -u 1001 -g 1001 -m -s /bin/bash runner

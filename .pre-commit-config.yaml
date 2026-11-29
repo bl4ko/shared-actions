@@ -10,3 +10,29 @@ repos:
     rev: v8.30.1
     hooks:
       - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: actionlint
+        name: actionlint
+        entry: actionlint
+        language: system
+        files: ^\.github/workflows/.*\.ya?ml$
+      - id: zizmor
+        name: zizmor
+        entry: zizmor --offline --no-progress --min-severity low
+        language: system
+        files: (^\.github/workflows/.*|(^|/)action)\.ya?ml$
+      - id: policy-check
+        name: policy check
+        entry: ci-image/policy_check.py
+        language: script
+        pass_filenames: false
+        always_run: true
+        stages: [pre-commit, pre-push, manual]
+      - id: policy-check-test
+        name: policy check self-test
+        entry: python3 ci-image/test_policy_check.py
+        language: system
+        pass_filenames: false
+        files: ^ci-image/(test_)?policy_check\.py$

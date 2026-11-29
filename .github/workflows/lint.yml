@@ -1,0 +1,117 @@
+name: lint
+permissions:
+  contents: read
+on:
+  workflow_call:
+    inputs:
+      runs-on:
+        description: "Runner label; default <repo>-runner (the repo's ARC scale set)."
+        required: false
+        type: string
+        default: ""
+      container-image:
+        required: false
+        type: string
+        default: "ghcr.io/bl4ko/ci-tools:latest@sha256:54021692e57326c7599a89801af6eb8350f08fa08de756bce9ab5d54cf3de06e"
+      all-files-on-push:
+        required: false
+        type: boolean
+        default: false
+      skip-hooks:
+        description: "Hooks this job already runs as steps, or that cannot run in CI."
+        required: false
+        type: string
+        default: "gitleaks,no-commit-to-branch,actionlint,zizmor,policy-check"
+      policy-script:
+        description: "Repo-local policy_check.py to run instead of the image's policy-check (shared-actions only)."
+        required: false
+        type: string
+        default: ""
+jobs:
+  lint:
+    runs-on: ${{ inputs.runs-on || format('{0}-runner', github.event.repository.name) }}
+    container:
+      image: ${{ inputs.container-image }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select range
+        id: range
+        env:
+          SCRIPT: ${{ inputs.policy-script }}
+          REPO: ${{ github.repository }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          if [ -n "$SCRIPT" ]; then
+            [ "$REPO" = bl4ko/shared-actions ] || { echo "::error::policy-script is only for bl4ko/shared-actions"; exit 1; }
+            mkdir -p "$RUNNER_TEMP/bin"
+            ln -sf "$PWD/$SCRIPT" "$RUNNER_TEMP/bin/policy-check"
+            echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          fi
+          if git rev-parse -q --verify 'HEAD^1' >/dev/null; then
+            echo "base=$(git rev-parse 'HEAD^1')" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        if: ${{ hashFiles('.pre-commit-config.yaml') != '' }}
+        with:
+          path: .git/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: pre-commit
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          ALL_FILES: ${{ inputs.all-files-on-push && github.event_name == 'push' }}
+          SKIP: ${{ inputs.skip-hooks }}
+        run: |
+          [ -f .pre-commit-config.yaml ] || { echo "::notice::No .pre-commit-config.yaml"; exit 0; }
+          export PRE_COMMIT_HOME="$PWD/.git/pre-commit" XDG_CACHE_HOME="$RUNNER_TEMP/cache" TMPDIR="$RUNNER_TEMP"
+          if [ "$ALL_FILES" = "true" ] || [ -z "$BASE" ]; then
+            set -- --all-files
+          else
+            set -- --from-ref "$BASE" --to-ref HEAD
+          fi
+          pre-commit run --show-diff-on-failure --color always "$@"
+      - name: Policy
+        id: policy
+        if: ${{ !cancelled() && steps.range.outputs.base != '' }}
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          EVENT: ${{ github.event_name }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          scope=added
+          if [ "$EVENT" = pull_request ] && ! policy-check --base "$BASE" --bot "$AUTHOR"; then scope=changed; fi
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+          policy-check --base "$BASE" --head HEAD --workflow-scope "$scope"
+      - name: actionlint and zizmor
+        if: ${{ !cancelled() && steps.range.outputs.base != '' }}
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          SCOPE: ${{ steps.policy.outputs.scope }}
+        run: |
+          filter=A
+          if [ "$SCOPE" = changed ]; then filter=ACMR; fi
+          wf=$(git diff --name-only --diff-filter="$filter" "$BASE" HEAD -- '.github/workflows/*.yml' '.github/workflows/*.yaml')
+          act=$(git diff --name-only --diff-filter="$filter" "$BASE" HEAD -- '*action.yml' '*action.yaml')
+          rc=0
+          set --
+          if [ ! -f .github/actionlint.yaml ] && [ ! -f .github/actionlint.yml ]; then
+            printf 'self-hosted-runner:\n  labels: ["*-runner", "buildkitd"]\n' > "$RUNNER_TEMP/actionlint.yaml"
+            set -- -config-file "$RUNNER_TEMP/actionlint.yaml"
+          fi
+          if [ -n "$wf" ]; then echo "$wf" | xargs actionlint "$@" || rc=1; fi
+          if [ -n "$wf$act" ]; then
+            printf '%s\n%s\n' "$wf" "$act" | grep . | xargs zizmor --offline --no-progress --min-severity low --format github || rc=1
+          fi
+          exit "$rc"
+      - name: PR title
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          TITLE: ${{ github.event.pull_request.title }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          if policy-check --base "$BASE" --bot "$AUTHOR"; then echo "::notice::Bot author $AUTHOR; title not checked"; exit 0; fi
+          policy-check --pr-title "$TITLE"
