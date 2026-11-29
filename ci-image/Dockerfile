@@ -4,7 +4,7 @@ ARG GITLEAKS_VERSION=v8.30.1
 ARG TARGETOS TARGETARCH
 RUN git clone --depth 1 --branch "${GITLEAKS_VERSION}" https://github.com/gitleaks/gitleaks.git /src
 WORKDIR /src
-RUN go get github.com/klauspost/compress@v1.20.2 golang.org/x/crypto@v0.58.0 golang.org/x/text@v0.43.0 github.com/andybalholm/brotli@v1.2.8 && \
+RUN go get github.com/klauspost/compress@v1.20.5 golang.org/x/crypto@v0.58.0 golang.org/x/text@v0.43.0 github.com/andybalholm/brotli@v1.2.8 && \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" \
       -o /out/gitleaks .
