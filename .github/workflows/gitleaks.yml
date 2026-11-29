@@ -11,7 +11,7 @@ on:
       container-image:
         required: false
         type: string
-        default: "ghcr.io/bl4ko/ci-tools:v1.19.6@sha256:18d538215f4d65a789d89d5e428b0fc788c0982056a350780632b4f6e24cecf1"
+        default: "ghcr.io/bl4ko/ci-tools:v1.22.0@sha256:ce1a4723608597ef8675d8772e3b7c87f391d1765bebb881526df11832b2cc60"
 jobs:
   scan:
     name: gitleaks
