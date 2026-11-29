@@ -1,0 +1,7 @@
+- id: policy-check
+  name: policy check
+  entry: ci-image/policy_check.py
+  language: script
+  pass_filenames: false
+  always_run: true
+  stages: [pre-commit, pre-push, manual]

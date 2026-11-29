@@ -19,6 +19,7 @@ on:
 jobs:
   linkChecker:
     runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
+    timeout-minutes: 10
     container:
       image: ghcr.io/bl4ko/ci-tools:latest@sha256:427dec01338fbbf2d67838c87bc29e36c3ca5d0fed092cd1674552b0de0ec701
     steps:
@@ -28,6 +29,8 @@ jobs:
           ln -s /__w /home/runner/work
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Generate GitHub App token
         id: app-token
@@ -35,6 +38,7 @@ jobs:
         with:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-issues: write
 
       - name: Link Checker
         id: lychee
