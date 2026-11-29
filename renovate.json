@@ -34,6 +34,19 @@
         "default: \"(?<depName>ghcr\\.io/bl4ko/[^\"\\s:@]+):(?<currentValue>[^\"\\s@]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "go get module pins in Dockerfiles",
+      "managerFilePatterns": [
+        "/(^|/)Dockerfile$/"
+      ],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "go get (?:[^&;)\\\\\\n]|\\\\\\n)+",
+        "(?<depName>[^\\s@]+)@(?<currentValue>v\\d[^\\s]*)"
+      ],
+      "datasourceTemplate": "go"
     }
   ],
   "packageRules": [
