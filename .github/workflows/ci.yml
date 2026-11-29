@@ -13,3 +13,4 @@ jobs:
     uses: ./.github/workflows/lint.yml
     with:
       runs-on: ubuntu-latest
+      policy-script: ci-image/policy_check.py
