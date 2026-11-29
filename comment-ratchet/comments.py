@@ -33,21 +33,27 @@ SKIP = [
 ]
 GENERATED = re.compile(rb"Code generated .* DO NOT EDIT|@generated|DO NOT EDIT")
 
-DIRECTIVE = re.compile(
-    r"""^(?://|/\*+!?|\#+|--|<!--|;)?\s*(?:
-    go:\w|\+build\b|\+[a-z][\w.-]*[:=]?|export\s|line\s|extern\s
-    |nolint|lint:ignore|eslint|biome-ignore|@ts-|prettier-ignore|istanbul|[cv]8\s+ignore|stylelint
-    |noqa|type:\s|pyright:|mypy:|pylint:|ruff:|fmt:\s*(?:on|off|skip)|isort:|pragma|-\*-|vim?:
-    |shellcheck|hadolint|syntax=|escape=|check=|cloud-config|yamllint|zizmor|actionlint|tflint-ignore
-    |renovate:|yaml-language-server|kics|checkov:|tfsec:|trivy:|nosec|gitleaks:allow|cspell|spell-checker
-    |swiftlint:|swift-format-ignore|swiftformat:|swift-tools-version|periphery:|SAFETY:
+PREFIX = r"^(?://|/\*+!?|\#+|--|<!--|;)?\s*(?:"
+DIRECTIVE = re.compile(PREFIX + r"""
+    nolint|lint:ignore|eslint|biome-ignore|@ts-|prettier-ignore|istanbul|[cv]8\s+ignore|stylelint|noqa|pragma|-\*-|vim?:
+    |shellcheck|hadolint|cloud-config|yamllint|zizmor|actionlint|tflint-ignore
+    |renovate[\w-]*:|yaml-language-server|kics|checkov:|tfsec:|trivy:|nosec|gitleaks:allow|cspell|spell-checker
+    |swiftlint:|swift-format-ignore|swiftformat:|swift-tools-version|periphery:
     |SPDX-License-Identifier|Copyright|@license|@preserve
-    |@vite-ignore|webpack|[\#@]__PURE__|@jsx|<reference|@flow
-    |\+goose|migrate:|name:\s*\w+\s+:(?:one|many|exec)
-    |@schema|x-release-please|\{"\$imagepolicy|kpt-set|:schema|///\s*script
-    )""",
-    re.X | re.I,
-)
+    |@schema|x-release-please|\{"\$imagepolicy|kpt-set|:schema
+    )""", re.X | re.I)
+LANG_DIRECTIVE = {
+    "go": r"go:\w|\+build\b|\+[a-z][\w.-]*[:=]?|export\s|line\s|extern\s",
+    "python": r"type:\s|pyright:|mypy:|pylint:|ruff:|fmt:\s*(?:on|off|skip)|isort:",
+    "dockerfile": r"syntax=|escape=|check=",
+    "sql": r"\+goose|migrate:|name:\s*\w+\s+:(?:one|many|exec)",
+    "rust": r"SAFETY:",
+    "javascript": r"@vite-ignore|webpack|[\#@]__PURE__|@jsx|<reference|@flow",
+    "typescript": r"@vite-ignore|webpack|[\#@]__PURE__|@jsx|<reference",
+    "tsx": r"@vite-ignore|webpack|[\#@]__PURE__|@jsx|<reference",
+}
+LANG_DIRECTIVE = {k: re.compile(PREFIX + v + ")", re.I) for k, v in LANG_DIRECTIVE.items()}
+PEP723 = re.compile(rb"^# /// script$.*?^# ///$", re.M | re.S)
 JSDOC_TYPES = re.compile(r"@(?:type|typedef|satisfies|import|template|callback)\b|@param\s*\{|@returns?\s*\{")
 PINNED = re.compile(rb"@[0-9a-f]{40}\b|@sha256:[0-9a-f]{64}|sha256:[0-9a-f]{64}")
 HELM_DOC = re.compile(r"^#\s*--\s")
@@ -104,6 +110,8 @@ def directive(text, lang, line_text, row):
         return True
     if DIRECTIVE.match(first) or LICENSE.search(text):
         return True
+    if lang in LANG_DIRECTIVE and LANG_DIRECTIVE[lang].match(first):
+        return True
     if lang == "go" and re.match(r"//[a-z]+:", first):
         return True
     if lang == "javascript" and JSDOC_TYPES.search(text):
@@ -134,12 +142,17 @@ def scan_file(root, path, with_nodes=False):
     nodes = []
     walk(tree.root_node, nodes)
     lines = src.split(b"\n")
+    pep723 = set()
+    if lang == "python":
+        for m in PEP723.finditer(src):
+            a = src.count(b"\n", 0, m.start())
+            pep723.update(range(a, a + m.group().count(b"\n") + 1))
     res = []
     for n in sorted(nodes, key=lambda n: n.start_byte):
         text = n.text.decode(errors="replace")
         row, erow = n.start_point[0], n.end_point[0]
         own = not lines[row][: n.start_point[1]].strip() and not lines[erow][n.end_point[1]:].strip()
-        if directive(text, lang, lines[row], row):
+        if row in pep723 or directive(text, lang, lines[row], row):
             continue
         item = {"path": path, "line": row + 1, "end": erow + 1, "own_line": own, "kind": "docstring" if n.type == "docstring" else "comment", "lang": lang, "text": text}
         res.append((item, n) if with_nodes else item)
