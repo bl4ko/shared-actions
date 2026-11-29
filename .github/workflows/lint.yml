@@ -21,6 +21,21 @@ on:
         required: false
         type: string
         default: "gitleaks,no-commit-to-branch,actionlint,zizmor,policy-check"
+      policy-exclude:
+        description: "Space-separated fnmatch globs the policy check skips (vendored charts, upstream forks)."
+        required: false
+        type: string
+        default: ""
+      pip-allow:
+        description: "Space-separated fnmatch globs exempt from the pip ban."
+        required: false
+        type: string
+        default: ""
+      bot-authors:
+        description: "PR authors whose changed workflows get only new-file checks."
+        required: false
+        type: string
+        default: "Ren0v8r bl4ko-gitops-pin[bot] bl4ko-release-bot[bot]"
 jobs:
   lint:
     runs-on: ${{ inputs.runs-on }}
@@ -53,3 +68,15 @@ jobs:
             set -- --from-ref "$BASE" --to-ref HEAD
           fi
           pre-commit run --show-diff-on-failure --color always "$@"
+      - name: Policy
+        if: ${{ !cancelled() && steps.range.outputs.base != '' }}
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          EXCLUDE: ${{ inputs.policy-exclude }}
+          PIP_ALLOW: ${{ inputs.pip-allow }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BOTS: ${{ inputs.bot-authors }}
+        run: |
+          scope=changed
+          case " $BOTS " in *" ${AUTHOR:-none} "*) scope=added ;; esac
+          policy-check --base "$BASE" --head HEAD --workflow-scope "$scope" --exclude "$EXCLUDE" --pip-allow "$PIP_ALLOW"
