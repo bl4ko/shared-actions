@@ -9,6 +9,8 @@ RUN go get github.com/klauspost/compress@v1.20.2 golang.org/x/crypto@v0.58.0 gol
       -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" \
       -o /out/gitleaks .
 
+FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
+
 FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
 
 ARG TARGETARCH
@@ -37,9 +39,15 @@ ARG BUILDX_VERSION=v0.39.1
 ARG COSIGN_VERSION=v3.1.6
 # renovate: datasource=github-releases depName=aquasecurity/trivy
 ARG TRIVY_VERSION=v0.76.2
+# renovate: datasource=pypi depName=pre-commit
+ARG PRE_COMMIT_VERSION=4.7.0
+# renovate: datasource=pypi depName=pre-commit-hooks
+ARG PRE_COMMIT_HOOKS_VERSION=6.0.0
+# renovate: datasource=pypi depName=zizmor
+ARG ZIZMOR_VERSION=1.33.1
 
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
-      ca-certificates curl git jq make python3 && \
+      ca-certificates curl git jq make python3 shellcheck && \
     rm -rf /var/lib/apt/lists/*
 
 # crane (release uses x86_64 / arm64)
@@ -82,6 +90,13 @@ RUN curl -fsSL -o /usr/local/bin/yq \
     chmod +x /usr/local/bin/yq
 
 COPY --from=gitleaks /out/gitleaks /usr/local/bin/gitleaks
+COPY --from=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 /usr/local/bin/actionlint /usr/local/bin/actionlint
+
+RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
+    export UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON=/usr/bin/python3 UV_PYTHON_DOWNLOADS=never UV_NO_CACHE=1 && \
+    uv tool install "pre-commit==${PRE_COMMIT_VERSION}" && \
+    uv tool install "pre-commit-hooks==${PRE_COMMIT_HOOKS_VERSION}" && \
+    uv tool install "zizmor==${ZIZMOR_VERSION}"
 
 # docker CLI (client only) + buildx plugin — remote-buildkit image builds in CI
 RUN DOCKER_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64") && \
