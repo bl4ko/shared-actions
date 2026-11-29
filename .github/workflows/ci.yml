@@ -1,0 +1,17 @@
+name: CI
+permissions:
+  contents: read
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.action }}
+  cancel-in-progress: true
+jobs:
+  lint:
+    if: github.event.action != 'edited' || github.event.changes.title
+    uses: ./.github/workflows/lint.yml
+    with:
+      policy-exclude: ci-image/*policy_check.py

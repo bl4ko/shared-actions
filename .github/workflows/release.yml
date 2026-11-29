@@ -16,6 +16,7 @@ on:
 jobs:
   release:
     runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
     container:
       image: node:lts-bookworm@sha256:b7087bc4d973034b30854b378ba107f9fab622b47514cb7e2592e41b8bab8d49
     steps:
@@ -25,6 +26,9 @@ jobs:
         with:
           app-id: ${{ secrets.APP_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
 
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

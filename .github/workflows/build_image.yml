@@ -88,6 +88,7 @@ jobs:
       startsWith(github.head_ref || github.ref_name, 'hermes/') ||
       startsWith(github.head_ref || github.ref_name, 'factory/'))
     runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 60
     container: ${{ inputs.job-container || null }}
     outputs:
       tags: ${{ steps.tags.outputs.tags }}
@@ -136,6 +137,7 @@ jobs:
           BUILDKIT_CLIENT_CERT: ${{ secrets.BUILDKIT_CLIENT_CERT }}
           BUILDKIT_CLIENT_KEY: ${{ secrets.BUILDKIT_CLIENT_KEY }}
           BUILDKIT_CA_CERT: ${{ secrets.BUILDKIT_CA_CERT }}
+          BUILDKIT_ADDR: ${{ inputs.buildkit-addr }}
         run: |
           CERT_DIR="/home/runner/buildkit-certs"
           if [ -f "${CERT_DIR}/tls.crt" ]; then
@@ -159,7 +161,7 @@ jobs:
             --driver-opt "key=${CLIENT_KEY}" \
             --driver-opt "cacert=${CA_CERT}" \
             --use \
-            "${{ inputs.buildkit-addr }}"
+            "${BUILDKIT_ADDR}"
           docker buildx inspect --bootstrap
 
       - name: Login to GHCR
@@ -216,10 +218,12 @@ jobs:
 
       - name: Determine cache repo
         id: cache
+        env:
+          CACHE_REPO: ${{ inputs.cache-repo }}
+          TAGS: ${{ steps.tags.outputs.tags }}
         run: |
-          CACHE_REPO="${{ inputs.cache-repo }}"
           if [ -z "$CACHE_REPO" ]; then
-            FIRST_TAG=$(echo "${{ steps.tags.outputs.tags }}" | tr ',' '\n' | head -1)
+            FIRST_TAG=$(echo "$TAGS" | tr ',' '\n' | head -1)
             BASE_IMAGE=$(echo "$FIRST_TAG" | cut -d: -f1)
             CACHE_REPO="${BASE_IMAGE}/cache"
           fi
@@ -264,9 +268,10 @@ jobs:
             0J7cTJNJxLhcVq7YCS+W2ufLMOyVEocFBeHt/XifvoBlzjnCBpDee+GVtg==
             -----END PUBLIC KEY-----
           DIGEST: ${{ steps.build.outputs.digest }}
+          HARBOR_TAGS: ${{ steps.tags.outputs.harbor-tags }}
         run: |
           cosign signing-config create --out /tmp/cosign-signing.json
-          echo "${{ steps.tags.outputs.harbor-tags }}" | tr ',' '\n' | sed 's/:[^/]*$//' | sort -u | while read -r name; do
+          echo "$HARBOR_TAGS" | tr ',' '\n' | sed 's/:[^/]*$//' | sort -u | while read -r name; do
             [ -z "$name" ] && continue
             ref="${name}@${DIGEST}"
             cosign sign --key env://COSIGN_PRIVATE_KEY --signing-config /tmp/cosign-signing.json --yes "$ref"

@@ -80,6 +80,19 @@ jobs:
           scope=changed
           case " $BOTS " in *" ${AUTHOR:-none} "*) scope=added ;; esac
           policy-check --base "$BASE" --head HEAD --workflow-scope "$scope" --exclude "$EXCLUDE" --pip-allow "$PIP_ALLOW"
+      - name: actionlint and zizmor
+        if: ${{ !cancelled() && steps.range.outputs.base != '' }}
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+        run: |
+          wf=$(git diff --name-only --diff-filter=ACMR "$BASE" HEAD -- '.github/workflows/*.yml' '.github/workflows/*.yaml')
+          act=$(git diff --name-only --diff-filter=ACMR "$BASE" HEAD -- '*action.yml' '*action.yaml')
+          rc=0
+          if [ -n "$wf" ]; then echo "$wf" | xargs actionlint || rc=1; fi
+          if [ -n "$wf$act" ]; then
+            printf '%s\n%s\n' "$wf" "$act" | grep . | xargs zizmor --offline --no-progress --min-severity low --format github || rc=1
+          fi
+          exit "$rc"
       - name: PR title
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
