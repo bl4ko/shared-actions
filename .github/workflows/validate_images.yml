@@ -23,7 +23,7 @@ jobs:
   validate:
     runs-on: ${{ inputs.runs-on }}
     container:
-      image: ghcr.io/bl4ko/ci-tools:latest@sha256:b375b5cab470f62c272890e6f201d6c034c1c07739a2b82562792e0f2a449510
+      image: ghcr.io/bl4ko/ci-tools:latest@sha256:427dec01338fbbf2d67838c87bc29e36c3ca5d0fed092cd1674552b0de0ec701
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
