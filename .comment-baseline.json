@@ -1,6 +1,1 @@
-{
-  ".github/workflows/osv.yml": 3,
-  ".pre-commit-scripts/conventional-commit.sh": 2,
-  "build-image-with-cache/action.yml": 3,
-  "ci-image/Dockerfile": 12
-}
+{}

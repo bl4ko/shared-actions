@@ -50,41 +50,33 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
       ca-certificates curl git jq make python3 shellcheck && \
     rm -rf /var/lib/apt/lists/*
 
-# crane (release uses x86_64 / arm64)
 RUN CRANE_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "$TARGETARCH") && \
     curl -fsSL "https://github.com/google/go-containerregistry/releases/download/${CRANE_VERSION}/go-containerregistry_Linux_${CRANE_ARCH}.tar.gz" \
       | tar -xz -C /usr/local/bin crane && chmod +x /usr/local/bin/crane
 
-# osv-scanner
 RUN curl -fsSL -o /usr/local/bin/osv-scanner \
       "https://github.com/google/osv-scanner/releases/download/${OSV_SCANNER_VERSION}/osv-scanner_linux_${TARGETARCH}" && \
     chmod +x /usr/local/bin/osv-scanner
 
-# kubectl
 RUN curl -fsSL -o /usr/local/bin/kubectl \
       "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH}/kubectl" && \
     chmod +x /usr/local/bin/kubectl
 
-# kustomize
 RUN curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/kustomize_${KUSTOMIZE_VERSION}_linux_${TARGETARCH}.tar.gz" \
       | tar -xz -C /usr/local/bin && chmod +x /usr/local/bin/kustomize
 
-# argocd CLI
 RUN curl -fsSL -o /usr/local/bin/argocd \
       "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/argocd-linux-${TARGETARCH}" && \
     chmod +x /usr/local/bin/argocd
 
-# argocd-diff-preview (release uses x86_64 / aarch64)
 RUN DIFF_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64") && \
     curl -fsSL "https://github.com/dag-andersen/argocd-diff-preview/releases/download/${ARGOCD_DIFF_VERSION}/argocd-diff-preview-Linux-${DIFF_ARCH}.tar.gz" \
       | tar -xz -C /usr/local/bin && chmod +x /usr/local/bin/argocd-diff-preview
 
-# gh CLI
 RUN curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_CLI_VERSION}/gh_${GH_CLI_VERSION}_linux_${TARGETARCH}.tar.gz" \
       | tar -xz --strip-components=2 -C /usr/local/bin "gh_${GH_CLI_VERSION}_linux_${TARGETARCH}/bin/gh" && \
     chmod +x /usr/local/bin/gh
 
-# yq
 RUN curl -fsSL -o /usr/local/bin/yq \
       "https://github.com/mikefarah/yq/releases/download/${YQ_VERSION}/yq_linux_${TARGETARCH}" && \
     chmod +x /usr/local/bin/yq
@@ -98,7 +90,6 @@ RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
     uv tool install "pre-commit-hooks==${PRE_COMMIT_HOOKS_VERSION}" && \
     uv tool install "zizmor==${ZIZMOR_VERSION}"
 
-# docker CLI (client only) + buildx plugin — remote-buildkit image builds in CI
 RUN DOCKER_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64") && \
     curl -fsSL "https://download.docker.com/linux/static/stable/${DOCKER_ARCH}/docker-${DOCKER_VERSION}.tgz" \
       | tar -xz -C /usr/local/bin --strip-components=1 docker/docker && \
@@ -108,12 +99,10 @@ RUN DOCKER_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64"
       "https://github.com/docker/buildx/releases/download/${BUILDX_VERSION}/buildx-${BUILDX_VERSION}.linux-${TARGETARCH}" && \
     chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx
 
-# cosign (image signing in CI)
 RUN curl -fsSL -o /usr/local/bin/cosign \
       "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-linux-${TARGETARCH}" && \
     chmod +x /usr/local/bin/cosign
 
-# trivy
 RUN TRIVY_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "64bit" || echo "ARM64") && \
     TRIVY_STRIPPED=$(echo "$TRIVY_VERSION" | sed 's/^v//') && \
     curl -fsSL "https://github.com/aquasecurity/trivy/releases/download/${TRIVY_VERSION}/trivy_${TRIVY_STRIPPED}_Linux-${TRIVY_ARCH}.tar.gz" \
@@ -121,7 +110,6 @@ RUN TRIVY_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "64bit" || echo "ARM64") &&
 
 COPY policy_check.py /usr/local/bin/policy-check
 
-# Non-root user for hardened ARC workflow pods
 RUN groupadd -g 1001 runner && \
     useradd -u 1001 -g 1001 -m -s /bin/bash runner
 USER 1001
