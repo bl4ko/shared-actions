@@ -12,7 +12,7 @@ on:
       container-image:
         required: false
         type: string
-        default: "ghcr.io/bl4ko/ci-tools:latest@sha256:54021692e57326c7599a89801af6eb8350f08fa08de756bce9ab5d54cf3de06e"
+        default: "ghcr.io/bl4ko/ci-tools:latest@sha256:0e1a0acaa71e85293fd274230620a34f6e9ebc80761d182ab5bde27fc58e3697"
       all-files-on-push:
         required: false
         type: boolean
