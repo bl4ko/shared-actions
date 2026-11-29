@@ -24,7 +24,7 @@ jobs:
     runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 15
     container:
-      image: ghcr.io/bl4ko/ci-tools:latest@sha256:427dec01338fbbf2d67838c87bc29e36c3ca5d0fed092cd1674552b0de0ec701
+      image: ghcr.io/bl4ko/ci-tools:latest@sha256:ce1a4723608597ef8675d8772e3b7c87f391d1765bebb881526df11832b2cc60
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
