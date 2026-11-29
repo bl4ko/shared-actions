@@ -21,7 +21,7 @@ on:
         description: "Hooks this job already runs as steps, or that cannot run in CI."
         required: false
         type: string
-        default: "gitleaks,no-commit-to-branch,policy-check"
+        default: "gitleaks,no-commit-to-branch,actionlint,zizmor,policy-check"
       policy-script:
         description: "Repo-local policy_check.py to run instead of the image's policy-check (shared-actions only)."
         required: false
@@ -72,6 +72,7 @@ jobs:
           fi
           pre-commit run --show-diff-on-failure --color always "$@"
       - name: Policy
+        id: policy
         if: ${{ !cancelled() && steps.range.outputs.base != '' }}
         env:
           BASE: ${{ steps.range.outputs.base }}
@@ -80,7 +81,24 @@ jobs:
         run: |
           scope=added
           if [ "$EVENT" = pull_request ] && ! policy-check --base "$BASE" --bot "$AUTHOR"; then scope=changed; fi
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
           policy-check --base "$BASE" --head HEAD --workflow-scope "$scope"
+      - name: actionlint and zizmor
+        if: ${{ !cancelled() && steps.range.outputs.base != '' }}
+        env:
+          BASE: ${{ steps.range.outputs.base }}
+          SCOPE: ${{ steps.policy.outputs.scope }}
+        run: |
+          filter=A
+          if [ "$SCOPE" = changed ]; then filter=ACMR; fi
+          wf=$(git diff --name-only --diff-filter="$filter" "$BASE" HEAD -- '.github/workflows/*.yml' '.github/workflows/*.yaml')
+          act=$(git diff --name-only --diff-filter="$filter" "$BASE" HEAD -- '*action.yml' '*action.yaml')
+          rc=0
+          if [ -n "$wf" ]; then echo "$wf" | xargs actionlint || rc=1; fi
+          if [ -n "$wf$act" ]; then
+            printf '%s\n%s\n' "$wf" "$act" | grep . | xargs zizmor --offline --no-progress --min-severity low --format github || rc=1
+          fi
+          exit "$rc"
       - name: PR title
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:

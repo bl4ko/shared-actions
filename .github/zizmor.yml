@@ -1,0 +1,12 @@
+rules:
+  unpinned-images:
+    ignore:
+      - build_image.yml
+      - clanker-ui-update.yml
+      - gitleaks.yml
+      - lint.yml
+  artipacked:
+    ignore:
+      - build_image.yml
+  self-repository:
+    disable: true
