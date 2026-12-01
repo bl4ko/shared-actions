@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.27.3-bookworm@sha256:972b4110ba0f47539a975c31e52c64765e1ff19f2d74469ae4a595c6676e80a5 AS gitleaks
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS gitleaks
 # renovate: datasource=github-releases depName=gitleaks/gitleaks
 ARG GITLEAKS_VERSION=v8.30.1
 ARG TARGETOS TARGETARCH
@@ -8,6 +8,17 @@ RUN go get github.com/klauspost/compress@v1.20.5 golang.org/x/crypto@v0.59.0 gol
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" \
       -o /out/gitleaks .
+
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS argocd-diff-preview
+# renovate: datasource=github-releases depName=dag-andersen/argocd-diff-preview
+ARG ARGOCD_DIFF_VERSION=v0.2.18
+ARG TARGETOS TARGETARCH
+RUN git clone --depth 1 --branch "${ARGOCD_DIFF_VERSION}" https://github.com/dag-andersen/argocd-diff-preview.git /src
+WORKDIR /src
+RUN go get github.com/containerd/containerd@v1.7.33 google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.59.0 golang.org/x/net@v0.60.0 github.com/klauspost/compress@v1.18.7 && \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+      -ldflags "-s -w -X main.Version=${ARGOCD_DIFF_VERSION}" \
+      -o /out/argocd-diff-preview ./cmd
 
 FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
@@ -25,8 +36,6 @@ ARG KUBECTL_VERSION=v1.37.3
 ARG KUSTOMIZE_VERSION=v5.8.3
 # renovate: datasource=github-releases depName=argoproj/argo-cd
 ARG ARGOCD_VERSION=v3.6.3
-# renovate: datasource=github-releases depName=dag-andersen/argocd-diff-preview
-ARG ARGOCD_DIFF_VERSION=v0.2.18
 # renovate: datasource=github-releases depName=cli/cli
 ARG GH_CLI_VERSION=2.106.0
 # renovate: datasource=github-releases depName=mikefarah/yq
@@ -69,10 +78,6 @@ RUN curl -fsSL -o /usr/local/bin/argocd \
       "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/argocd-linux-${TARGETARCH}" && \
     chmod +x /usr/local/bin/argocd
 
-RUN DIFF_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64") && \
-    curl -fsSL "https://github.com/dag-andersen/argocd-diff-preview/releases/download/${ARGOCD_DIFF_VERSION}/argocd-diff-preview-Linux-${DIFF_ARCH}.tar.gz" \
-      | tar -xz -C /usr/local/bin && chmod +x /usr/local/bin/argocd-diff-preview
-
 RUN curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_CLI_VERSION}/gh_${GH_CLI_VERSION}_linux_${TARGETARCH}.tar.gz" \
       | tar -xz --strip-components=2 -C /usr/local/bin "gh_${GH_CLI_VERSION}_linux_${TARGETARCH}/bin/gh" && \
     chmod +x /usr/local/bin/gh
@@ -82,6 +87,7 @@ RUN curl -fsSL -o /usr/local/bin/yq \
     chmod +x /usr/local/bin/yq
 
 COPY --from=gitleaks /out/gitleaks /usr/local/bin/gitleaks
+COPY --from=argocd-diff-preview /out/argocd-diff-preview /usr/local/bin/argocd-diff-preview
 COPY --from=rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 /usr/local/bin/actionlint /usr/local/bin/actionlint
 
 RUN --mount=from=uv,source=/uv,target=/usr/local/bin/uv \
