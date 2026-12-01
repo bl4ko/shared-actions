@@ -15,7 +15,7 @@ ARG ARGOCD_DIFF_VERSION=v0.2.18
 ARG TARGETOS TARGETARCH
 RUN git clone --depth 1 --branch "${ARGOCD_DIFF_VERSION}" https://github.com/dag-andersen/argocd-diff-preview.git /src
 WORKDIR /src
-RUN go get github.com/containerd/containerd@v1.7.33 google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.59.0 golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.18.7 && \
+RUN go get github.com/containerd/containerd@v1.7.33 google.golang.org/grpc@v1.83.2 golang.org/x/crypto@v0.58.0 golang.org/x/net@v0.62.0 github.com/klauspost/compress@v1.18.7 && \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X main.Version=${ARGOCD_DIFF_VERSION}" \
       -o /out/argocd-diff-preview ./cmd
