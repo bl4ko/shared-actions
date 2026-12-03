@@ -78,6 +78,24 @@
       "groupName": "github actions"
     },
     {
+      "description": "Workflows pin ci-tools by release tag; one commit per release.",
+      "matchPackageNames": [
+        "ghcr.io/bl4ko/ci-tools"
+      ],
+      "groupName": "ci-tools"
+    },
+    {
+      "description": "Weekly fix commit cuts a release, so ci-tools tags get tool updates.",
+      "matchFileNames": [
+        "ci-image/**"
+      ],
+      "groupName": "ci-image",
+      "semanticCommitType": "fix",
+      "schedule": [
+        "* 0-5 * * 1"
+      ]
+    },
+    {
       "matchManagers": [
         "pre-commit"
       ],
