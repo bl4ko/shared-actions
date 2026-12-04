@@ -103,6 +103,17 @@
         "major"
       ],
       "automerge": true
+    },
+    {
+      "description": "argocd-diff-preview stage in ci-image/Dockerfile: helm v3.19.3 imports golang.org/x/crypto/openpgp, which x/crypto v0.59.0 removed. Keep that pin below v0.59.0 until the upstream helm dependency drops openpgp.",
+      "matchDatasources": [
+        "go"
+      ],
+      "matchPackageNames": [
+        "golang.org/x/crypto"
+      ],
+      "matchCurrentValue": "v0.58.0",
+      "allowedVersions": "<0.59.0"
     }
   ],
   "prHourlyLimit": 0,
