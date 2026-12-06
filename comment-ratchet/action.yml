@@ -3,6 +3,6 @@ description: Fail when a file has more or fewer code comments than .comment-base
 runs:
   using: composite
   steps:
-    - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
     - shell: sh
       run: uv run --no-project --with tree-sitter-language-pack==1.28.0 python "$GITHUB_ACTION_PATH/comments.py" check
