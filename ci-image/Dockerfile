@@ -28,7 +28,7 @@ ARG ARGOCD_VERSION=v3.6.4
 # renovate: datasource=github-releases depName=dag-andersen/argocd-diff-preview
 ARG ARGOCD_DIFF_VERSION=v0.2.18
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_CLI_VERSION=2.106.0
+ARG GH_CLI_VERSION=2.106.1
 # renovate: datasource=github-releases depName=mikefarah/yq
 ARG YQ_VERSION=v4.54.3
 # renovate: datasource=github-tags depName=docker/cli extractVersion=^v(?<version>.+)$
