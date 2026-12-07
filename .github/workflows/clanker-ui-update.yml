@@ -11,7 +11,7 @@ on:
       container-image:
         required: false
         type: string
-        default: "ghcr.io/bl4ko/ci-tools:v1.22.4@sha256:56d29a6a62fbb59924b3015bb12a9bfd6d865acfcb34abe4e666c57d8c5adb4f"
+        default: "ghcr.io/bl4ko/ci-tools:v1.22.5@sha256:dbb46b5c5dd095c9ff357f104d4c9ad948612783c12203d41b891e29d8c7f118"
 jobs:
   update:
     name: clanker-ui files
