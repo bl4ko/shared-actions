@@ -11,7 +11,7 @@ RUN go get github.com/klauspost/compress@v1.20.5 golang.org/x/crypto@v0.59.0 gol
 
 FROM ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f AS uv
 
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 ARG TARGETARCH
 
@@ -24,7 +24,7 @@ ARG KUBECTL_VERSION=v1.37.3
 # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize extractVersion=kustomize/(?<version>.+)
 ARG KUSTOMIZE_VERSION=v5.8.3
 # renovate: datasource=github-releases depName=argoproj/argo-cd
-ARG ARGOCD_VERSION=v3.6.3
+ARG ARGOCD_VERSION=v3.6.4
 # renovate: datasource=github-releases depName=dag-andersen/argocd-diff-preview
 ARG ARGOCD_DIFF_VERSION=v0.2.18
 # renovate: datasource=github-releases depName=cli/cli
@@ -38,7 +38,7 @@ ARG BUILDX_VERSION=v0.39.1
 # renovate: datasource=github-releases depName=sigstore/cosign
 ARG COSIGN_VERSION=v3.1.6
 # renovate: datasource=github-releases depName=aquasecurity/trivy
-ARG TRIVY_VERSION=v0.76.2
+ARG TRIVY_VERSION=v0.77.0
 # renovate: datasource=pypi depName=pre-commit
 ARG PRE_COMMIT_VERSION=4.7.0
 # renovate: datasource=pypi depName=pre-commit-hooks
