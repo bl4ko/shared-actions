@@ -25,8 +25,6 @@ ARG KUBECTL_VERSION=v1.37.3
 ARG KUSTOMIZE_VERSION=v5.8.3
 # renovate: datasource=github-releases depName=argoproj/argo-cd
 ARG ARGOCD_VERSION=v3.6.4
-# renovate: datasource=github-releases depName=dag-andersen/argocd-diff-preview
-ARG ARGOCD_DIFF_VERSION=v0.2.18
 # renovate: datasource=github-releases depName=cli/cli
 ARG GH_CLI_VERSION=2.106.1
 # renovate: datasource=github-releases depName=mikefarah/yq
@@ -68,10 +66,6 @@ RUN curl -fsSL "https://github.com/kubernetes-sigs/kustomize/releases/download/k
 RUN curl -fsSL -o /usr/local/bin/argocd \
       "https://github.com/argoproj/argo-cd/releases/download/${ARGOCD_VERSION}/argocd-linux-${TARGETARCH}" && \
     chmod +x /usr/local/bin/argocd
-
-RUN DIFF_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64") && \
-    curl -fsSL "https://github.com/dag-andersen/argocd-diff-preview/releases/download/${ARGOCD_DIFF_VERSION}/argocd-diff-preview-Linux-${DIFF_ARCH}.tar.gz" \
-      | tar -xz -C /usr/local/bin && chmod +x /usr/local/bin/argocd-diff-preview
 
 RUN curl -fsSL "https://github.com/cli/cli/releases/download/v${GH_CLI_VERSION}/gh_${GH_CLI_VERSION}_linux_${TARGETARCH}.tar.gz" \
       | tar -xz --strip-components=2 -C /usr/local/bin "gh_${GH_CLI_VERSION}_linux_${TARGETARCH}/bin/gh" && \
