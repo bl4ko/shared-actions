@@ -96,6 +96,17 @@
       ]
     },
     {
+      "description": "Disable automerge for checksum-pinned ci-image binary bumps.",
+      "matchFileNames": [
+        "ci-image/Dockerfile"
+      ],
+      "matchDatasources": [
+        "github-releases",
+        "github-tags"
+      ],
+      "automerge": false
+    },
+    {
       "matchManagers": [
         "pre-commit"
       ],

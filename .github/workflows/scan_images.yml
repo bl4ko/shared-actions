@@ -147,6 +147,14 @@ jobs:
                   return "medium"
               return "low" if score > 0 else None
 
+          def severity_label(label):
+              if not label:
+                  return None
+              label = str(label).strip().upper()
+              if label == "MODERATE":
+                  return "medium"
+              return label.lower() if label.lower() in ORDER else None
+
           def fixable(vulnerability, package):
               ecosystem = package.get("ecosystem")
               version = package.get("version")
@@ -164,9 +172,15 @@ jobs:
           _sample = {"affected": [{"package": {"ecosystem": "Debian:13"}, "versions": ["1"], "ranges": [{"events": [{"fixed": "2"}]}]}]}
           assert fixable(_sample, {"name": "pkg", "version": "1", "ecosystem": "Debian:13"})
           assert not fixable(_sample, {"name": "src", "os_package_name": "bin", "version": "2", "ecosystem": "Debian:13"})
+          assert severity_label("MODERATE") == "medium"
+          assert severity_label("CRITICAL") == "critical"
+          assert severity_label("unknown") is None
 
           data = json.load(open(sys.argv[1], encoding="utf-8"))
-          threshold = sys.argv[2]
+          threshold = sys.argv[2].lower()
+          if threshold not in ORDER:
+              print(f"::error::invalid threshold '{threshold}'", file=sys.stderr)
+              sys.exit(2)
           blocking = 0
           for result in data.get("results", []):
               for package in result.get("packages", []):
@@ -177,7 +191,10 @@ jobs:
                       for advisory in group.get("ids", [])
                   }
                   for vulnerability in package.get("vulnerabilities", []):
-                      rank = ORDER.get(scores.get(vulnerability.get("id")) or "", -1)
+                      sev = scores.get(vulnerability.get("id")) or severity_label(
+                          vulnerability.get("database_specific", {}).get("severity")
+                      )
+                      rank = ORDER.get(sev or "", -1)
                       if rank >= ORDER[threshold] and fixable(vulnerability, package_data):
                           blocking += 1
           print(blocking)
