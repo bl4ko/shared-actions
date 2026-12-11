@@ -38,10 +38,6 @@ ARG KUSTOMIZE_SHA256_ARM64=9867b76482cfc6d25b546abc1d2b5a32bd137505aba640649b4b3
 ARG ARGOCD_VERSION=v3.6.4
 ARG ARGOCD_SHA256_AMD64=918edd91b3e2d5444fc0c682336707cf3fd9eca73bb80a95b890a46494ebef7c
 ARG ARGOCD_SHA256_ARM64=805dc42b103d5cd5d065d7740d106c04a0bc1f29b14b3413236068a6107ee7fb
-# renovate: datasource=github-releases depName=dag-andersen/argocd-diff-preview
-ARG ARGOCD_DIFF_VERSION=v0.2.18
-ARG ARGOCD_DIFF_SHA256_AMD64=6b7427af5be0763777bdbc5dbe5d3aa030b69669a3476db7c89242dd974fc8f5
-ARG ARGOCD_DIFF_SHA256_ARM64=55d13a3bcae015105d8c2c998eb009f8a569f1d03c9939763fcc2f842e2c14de
 # renovate: datasource=github-releases depName=cli/cli
 ARG GH_CLI_VERSION=2.106.1
 ARG GH_CLI_SHA256_AMD64=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
@@ -133,18 +129,6 @@ RUN case "$TARGETARCH" in \
     echo "${SHA}  /tmp/argocd" | sha256sum -c - && \
     install -m 0755 /tmp/argocd /usr/local/bin/argocd && \
     rm -f /tmp/argocd
-
-RUN case "$TARGETARCH" in \
-      amd64) DIFF_ARCH=x86_64; SHA="$ARGOCD_DIFF_SHA256_AMD64" ;; \
-      arm64) DIFF_ARCH=aarch64; SHA="$ARGOCD_DIFF_SHA256_ARM64" ;; \
-      *) echo "unsupported arch: $TARGETARCH" >&2; exit 1 ;; \
-    esac && \
-    curl -fsSL -o /tmp/argocd-diff-preview.tar.gz \
-      "https://github.com/dag-andersen/argocd-diff-preview/releases/download/${ARGOCD_DIFF_VERSION}/argocd-diff-preview-Linux-${DIFF_ARCH}.tar.gz" && \
-    echo "${SHA}  /tmp/argocd-diff-preview.tar.gz" | sha256sum -c - && \
-    tar -xzf /tmp/argocd-diff-preview.tar.gz -C /usr/local/bin && \
-    chmod +x /usr/local/bin/argocd-diff-preview && \
-    rm -f /tmp/argocd-diff-preview.tar.gz
 
 RUN case "$TARGETARCH" in \
       amd64) SHA="$GH_CLI_SHA256_AMD64" ;; \
