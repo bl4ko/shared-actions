@@ -21,7 +21,7 @@ jobs:
     runs-on: ${{ inputs.runs-on || 'ubuntu-latest' }}
     timeout-minutes: 10
     container:
-      image: ghcr.io/bl4ko/ci-tools:v1.22.5@sha256:dbb46b5c5dd095c9ff357f104d4c9ad948612783c12203d41b891e29d8c7f118
+      image: ghcr.io/bl4ko/ci-tools:v1.22.7@sha256:a31324f9434c3a548573e6ef37cb9fc0073ac0e3de977deb0fbae22d8a49ecea
     steps:
       - name: Fix composite action paths in container
         run: |
