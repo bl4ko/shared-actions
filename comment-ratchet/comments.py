@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import tree_sitter_language_pack as tslp
 
@@ -25,6 +26,17 @@ EXT = {
     "sql": "sql", "nix": "nix", "proto": "proto",
 }
 NAMES = {"Dockerfile": "dockerfile", "Containerfile": "dockerfile", "Makefile": "make", "GNUmakefile": "make"}
+J2_EXT = {
+    "conf": "ini", "cfg": "ini", "ini": "ini",
+    "service": "ini", "timer": "ini", "socket": "ini", "container": "ini",
+    "rules": "bash", "nft": "bash", "env": "bash", "tmpfiles": "bash", "exports": "bash",
+    "prom": "prom", "alloy": "alloy",
+}
+PARSERS = {"prom": "bash", "alloy": "go"}
+JINJA_COMMENT = re.compile(rb"\{#.*?#\}", re.S)
+JINJA_STMT = re.compile(rb"\{%.*?%\}", re.S)
+JINJA_EXPR = re.compile(rb"\{\{.*?\}\}", re.S)
+PROM_DIRECTIVE = re.compile(r"^#\s*(?:HELP|TYPE|UNIT)\s")
 
 SKIP = [
     "*/vendor/*", "*/node_modules/*", "*/third_party/*", "*/thirdparty/*", "*/testdata/*",
@@ -33,14 +45,14 @@ SKIP = [
 ]
 GENERATED = re.compile(rb"Code generated .* DO NOT EDIT|@generated|DO NOT EDIT")
 
-PREFIX = r"^(?://|/\*+!?|\#+|--|<!--|;)?\s*(?:"
+PREFIX = r"^(?://|/\*+!?|\#+|--|<!--|;|\{\#-?)?\s*(?:"
 DIRECTIVE = re.compile(PREFIX + r"""
     nolint|lint:ignore|eslint|biome-ignore|@ts-|prettier-ignore|istanbul|[cv]8\s+ignore|stylelint|noqa|pragma|-\*-|vim?:
     |shellcheck|hadolint|cloud-config|yamllint|zizmor|actionlint|tflint-ignore
     |renovate[\w-]*:|yaml-language-server|kics|checkov:|tfsec:|trivy:|nosec|gitleaks:allow|cspell|spell-checker
     |swiftlint:|swift-format-ignore|swiftformat:|swift-tools-version|periphery:
     |SPDX-License-Identifier|Copyright|@license|@preserve
-    |@schema|x-release-please|\{"\$imagepolicy|kpt-set|:schema
+    |@schema|x-release-please|\{"\$imagepolicy|kpt-set|:schema|\{\{-?\s*ansible_managed\b
     )""", re.X | re.I)
 LANG_DIRECTIVE = {
     "go": r"go:\w|\+build\b|\+[a-z][\w.-]*[:=]?|export\s|line\s|extern\s",
@@ -75,25 +87,39 @@ def ignores(root):
 
 def language(path):
     name = Path(path).name
+    is_j2 = name.endswith(".j2")
+    if is_j2:
+        name = name[:-3]
     for k, v in NAMES.items():
         if name == k or name.startswith(k + ".") or name.endswith("." + k.lower()):
             return v
     if name.endswith(".mk"):
         return "make"
-    return EXT.get(name.rsplit(".", 1)[-1]) if "." in name else None
+    ext = name.rsplit(".", 1)[-1] if "." in name else ""
+    lang = EXT.get(ext) or (J2_EXT.get(ext) if is_j2 else None)
+    return lang or ("jinja" if is_j2 else None)
 
 
 _parsers = {}
 
 
 def parser(lang):
-    if lang not in _parsers:
+    ts_lang = PARSERS.get(lang, lang)
+    if ts_lang not in _parsers:
         try:
-            _parsers[lang] = tslp.get_parser(lang)
+            _parsers[ts_lang] = tslp.get_parser(ts_lang)
         except Exception as e:
-            print(f"warn: no parser for {lang}: {e}", file=sys.stderr)
-            _parsers[lang] = None
-    return _parsers[lang]
+            print(f"warn: no parser for {ts_lang}: {e}", file=sys.stderr)
+            _parsers[ts_lang] = None
+    return _parsers[ts_lang]
+
+
+def _mask(src, rx, ch):
+    return rx.sub(lambda m: re.sub(rb"[^\n]", ch, m.group(0)), src)
+
+
+def _byte_point(src, offset):
+    return (src.count(b"\n", 0, offset), offset - (src.rfind(b"\n", 0, offset) + 1))
 
 
 def walk(node, out):
@@ -120,6 +146,8 @@ def directive(text, lang, line_text, row):
         return True
     if lang == "yaml" and HELM_DOC.match(first):
         return True
+    if lang == "prom" and PROM_DIRECTIVE.match(first):
+        return True
     if PINNED.search(line_text):
         return True
     return False
@@ -135,26 +163,48 @@ def scan_file(root, path, with_nodes=False):
         return None
     if GENERATED.search(src[:600]):
         return None
-    p = parser(lang)
-    if p is None:
-        return None
-    tree = p.parse(src)
-    nodes = []
-    walk(tree.root_node, nodes)
+    is_j2 = Path(path).name.endswith(".j2")
     lines = src.split(b"\n")
+    found = []
+    if is_j2:
+        for m in JINJA_COMMENT.finditer(src):
+            n = SimpleNamespace(
+                start_byte=m.start(),
+                end_byte=m.end(),
+                start_point=_byte_point(src, m.start()),
+                end_point=_byte_point(src, m.end()),
+                type="comment",
+                parent=None,
+            )
+            found.append((n, "jinja"))
+    if lang != "jinja":
+        p = parser(lang)
+        if p is None:
+            if not is_j2:
+                return None
+        else:
+            parse_src = _mask(_mask(_mask(src, JINJA_COMMENT, b" "), JINJA_STMT, b" "), JINJA_EXPR, b"x") if is_j2 else src
+            tree = p.parse(parse_src)
+            nodes = []
+            walk(tree.root_node, nodes)
+            found.extend((n, lang) for n in nodes)
     pep723 = set()
     if lang == "python":
         for m in PEP723.finditer(src):
             a = src.count(b"\n", 0, m.start())
             pep723.update(range(a, a + m.group().count(b"\n") + 1))
     res = []
-    for n in sorted(nodes, key=lambda n: n.start_byte):
-        text = n.text.decode(errors="replace")
-        row, erow = n.start_point[0], n.end_point[0]
-        own = not lines[row][: n.start_point[1]].strip() and not lines[erow][n.end_point[1]:].strip()
-        if row in pep723 or directive(text, lang, lines[row], row):
+    for n, nlang in sorted(found, key=lambda x: x[0].start_byte):
+        text = src[n.start_byte:n.end_byte].decode(errors="replace")
+        row, col = n.start_point
+        erow, ecol = n.end_point
+        if erow > row and ecol == 0:
+            erow -= 1
+            ecol = len(lines[erow])
+        own = not lines[row][:col].strip() and not lines[erow][ecol:].strip()
+        if row in pep723 or directive(text, nlang, lines[row], row):
             continue
-        item = {"path": path, "line": row + 1, "end": erow + 1, "own_line": own, "kind": "docstring" if n.type == "docstring" else "comment", "lang": lang, "text": text}
+        item = {"path": path, "line": row + 1, "end": erow + 1, "own_line": own, "kind": "docstring" if n.type == "docstring" else "comment", "lang": nlang, "text": text}
         res.append((item, n) if with_nodes else item)
     return (res, src) if with_nodes else res
 
@@ -238,7 +288,7 @@ def strip_file(root, f, rows):
     for item, n in items:
         if item["line"] not in rows:
             continue
-        row, erow = n.start_point[0], n.end_point[0]
+        row, erow = item["line"] - 1, item["end"] - 1
         if item["kind"] == "docstring":
             block = n.parent
             if len([c for c in block.named_children if c.type != "comment"]) == 1:

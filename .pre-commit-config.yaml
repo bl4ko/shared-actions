@@ -47,3 +47,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^ci-image/(test_)?policy_check\.py$
+      - id: osv-gate-test
+        name: osv gate self-test
+        entry: python3 ci-image/test_osv_gate.py
+        language: system
+        pass_filenames: false
+        files: ^ci-image/(test_)?osv_gate\.py$
