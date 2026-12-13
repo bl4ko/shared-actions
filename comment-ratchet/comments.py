@@ -27,9 +27,9 @@ EXT = {
 }
 NAMES = {"Dockerfile": "dockerfile", "Containerfile": "dockerfile", "Makefile": "make", "GNUmakefile": "make"}
 J2_EXT = {
-    "conf": "ini", "cfg": "ini", "ini": "ini",
+    "cfg": "ini", "ini": "ini",
     "service": "ini", "timer": "ini", "socket": "ini", "container": "ini",
-    "rules": "bash", "nft": "bash", "env": "bash", "tmpfiles": "bash", "exports": "bash",
+    "conf": "bash", "rules": "bash", "nft": "bash", "env": "bash", "tmpfiles": "bash", "exports": "bash",
     "prom": "prom", "alloy": "alloy",
 }
 PARSERS = {"prom": "bash", "alloy": "go"}
