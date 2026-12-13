@@ -205,6 +205,7 @@ RUN case "$TARGETARCH" in \
     rm -f /tmp/trivy.tar.gz
 
 COPY policy_check.py /usr/local/bin/policy-check
+COPY osv_gate.py /usr/local/bin/osv-gate
 
 RUN groupadd -g 1001 runner && \
     useradd -u 1001 -g 1001 -m -s /bin/bash runner
