@@ -25,4 +25,4 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Run Gitleaks
-        run: gitleaks detect --source . --verbose --log-opts=HEAD
+        run: gitleaks detect --source . --verbose --redact --log-opts=HEAD
