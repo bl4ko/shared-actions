@@ -44,21 +44,21 @@ jobs:
       - name: Login to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || github.token }}
-        run: crane auth login ghcr.io -u "$GITHUB_ACTOR" -p "$GHCR_TOKEN"
+        run: printf '%s\n' "$GHCR_TOKEN" | crane auth login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Login to Harbor
         env:
           HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
           HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
         if: env.HARBOR_USERNAME != '' && env.HARBOR_PASSWORD != ''
-        run: crane auth login harbor.xqx.uk -u "$HARBOR_USERNAME" -p "$HARBOR_PASSWORD"
+        run: printf '%s\n' "$HARBOR_PASSWORD" | crane auth login harbor.xqx.uk -u "$HARBOR_USERNAME" --password-stdin
 
       - name: Login to Docker Hub
         env:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         if: env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
-        run: crane auth login docker.io -u "$DOCKERHUB_USERNAME" -p "$DOCKERHUB_TOKEN"
+        run: printf '%s\n' "$DOCKERHUB_TOKEN" | crane auth login docker.io -u "$DOCKERHUB_USERNAME" --password-stdin
 
       - name: Extract and scan image references
         shell: bash
@@ -75,52 +75,131 @@ jobs:
 
           git config --global --add safe.directory "$PWD"
 
-          CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.yml' '*.yaml')
+          TARGETS=$(git diff -z --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.yml' '*.yaml' | python3 - "$BASE_SHA" <<'PYTHON'
+          import os, re, subprocess, sys
 
-          if [ -z "$CHANGED_FILES" ]; then
-            echo "No YAML files changed."
-            exit 0
-          fi
+          base_sha = sys.argv[1]
+          paths = [p.decode("utf-8", "surrogateescape") for p in sys.stdin.buffer.read().split(b"\0") if p]
+          if not paths:
+              sys.exit(0)
 
-          # Extract images from HEAD version of changed files
-          HEAD_IMAGES=$(echo "$CHANGED_FILES" | xargs grep -hE '^\s*(image|value):\s*\S+' 2>/dev/null \
-            | grep -oE '[a-zA-Z0-9._/-]+:[a-zA-Z0-9._-]+(@sha256:[a-f0-9]{64})?' \
-            | grep -E '^[a-z]' \
-            | grep -vE '^\s*#' \
-            | grep '/' \
-            | sort -u || true)
+          IMG_RE = re.compile(
+              r"^(?:[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?::[0-9]+)?/)?"
+              r"[a-z0-9]+(?:[._/-][a-z0-9]+)*"
+              r"(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?"
+              r"(?:@sha256:[a-f0-9]{64})?$"
+          )
+          LINE_RE = re.compile(r"^(\s*)(?:-\s+)?(image|value|repository|tag|digest)\s*:\s*(.*)$")
 
-          if [ -z "$HEAD_IMAGES" ]; then
-            echo "No image references found in changed files."
-            exit 0
-          fi
+          def clean_val(raw):
+              val = raw.strip()
+              if not val or val.startswith("#"):
+                  return ""
+              if val[0] in ("'", '"'):
+                  q = val[0]
+                  end = val.find(q, 1)
+                  val = val[1:end] if end != -1 else val[1:]
+              else:
+                  val = val.split(" #", 1)[0].strip()
+              if any(tok in val for tok in ("{{", "}}", "${", "<", ">", " ")):
+                  return ""
+              return val
 
-          BASE_IMAGES=$(git grep -hE '^\s*(image|value):\s*\S+' "$BASE_SHA" -- '*.yml' '*.yaml' 2>/dev/null \
-            | grep -oE '[a-zA-Z0-9._/-]+:[a-zA-Z0-9._-]+(@sha256:[a-f0-9]{64})?' \
-            | grep -E '^[a-z]' \
-            | grep -vE '^\s*#' \
-            | grep '/' \
-            | sort -u || true)
+          def is_image(val, require_slash=False):
+              if not val or "://" in val:
+                  return False
+              if require_slash and "/" not in val:
+                  return False
+              if ":" not in val and "@sha256:" not in val:
+                  return False
+              return bool(IMG_RE.match(val))
 
-          IMAGES=""
-          for img in $HEAD_IMAGES; do
-            if echo "$BASE_IMAGES" | grep -qxF "$img"; then
-              echo "Skipping $img (exact reference exists on base branch)"
-            elif [[ "$img" == harbor.xqx.uk/e2e/* || "$img" == harbor.xqx.uk/machines/* ]]; then
-              echo "Skipping $img (VM disk image; Harbor scans its packages artifact)"
-            else
-              IMAGES+="$img"$'\n'
-            fi
-          done
-          IMAGES=$(echo "$IMAGES" | sed '/^$/d' | sort -u)
+          def repo_of(ref):
+              no_digest = ref.split("@", 1)[0]
+              slash = no_digest.rfind("/")
+              colon = no_digest.rfind(":")
+              return no_digest[:colon] if colon > slash else no_digest
 
-          if [ -z "$IMAGES" ]; then
+          def extract(text):
+              found = set()
+              block_indent = None
+              repo = tag = digest = ""
+              def flush():
+                  nonlocal block_indent, repo, tag, digest
+                  if repo:
+                      ref = f"{repo}:{tag}" if tag else repo
+                      if digest:
+                          ref = f"{ref}{digest}" if digest.startswith("@") else f"{ref}@{digest}"
+                      if is_image(ref):
+                          found.add(ref)
+                  block_indent = None
+                  repo = tag = digest = ""
+              for line in text.splitlines():
+                  stripped = line.lstrip()
+                  if not stripped or stripped.startswith("#"):
+                      continue
+                  indent = len(line) - len(stripped)
+                  if block_indent is not None and indent <= block_indent:
+                      flush()
+                  m = LINE_RE.match(line)
+                  if not m:
+                      continue
+                  key, val = m.group(2), clean_val(m.group(3))
+                  if key == "image":
+                      flush()
+                      if not val:
+                          block_indent = indent
+                      elif is_image(val):
+                          found.add(val)
+                  elif key == "value":
+                      if is_image(val, require_slash=True):
+                          found.add(val)
+                  elif block_indent is not None and indent > block_indent:
+                      if key == "repository":
+                          repo = val
+                      elif key == "tag":
+                          tag = val
+                      elif key == "digest":
+                          digest = val
+              flush()
+              return found
+
+          targets = {}
+          for path in paths:
+              if not os.path.isfile(path):
+                  continue
+              with open(path, "r", encoding="utf-8", errors="replace") as f:
+                  head_imgs = extract(f.read())
+              if not head_imgs:
+                  continue
+              proc = subprocess.run(["git", "show", f"{base_sha}:{path}"], capture_output=True)
+              base_imgs = extract(proc.stdout.decode("utf-8", "replace")) if proc.returncode == 0 else set()
+              base_by_repo = {}
+              for b in sorted(base_imgs):
+                  base_by_repo.setdefault(repo_of(b), b)
+              for img in sorted(head_imgs):
+                  if img in base_imgs:
+                      print(f"Skipping {img} (unchanged in {path})", file=sys.stderr)
+                      continue
+                  if img.startswith(("harbor.xqx.uk/e2e/", "harbor.xqx.uk/machines/")):
+                      print(f"Skipping {img} (VM disk image; Harbor scans its packages artifact)", file=sys.stderr)
+                      continue
+                  prior = base_by_repo.get(repo_of(img), "")
+                  if img not in targets or (not targets[img] and prior):
+                      targets[img] = prior
+
+          for img in sorted(targets):
+              print(f"{img}\t{targets[img]}")
+          PYTHON
+          )
+
+          if [ -z "$TARGETS" ]; then
             echo "No new or changed image references to scan."
             exit 0
           fi
 
           echo "Found new/changed image references to scan:"
-          echo "$IMAGES"
+          cut -f1 <<<"$TARGETS"
           echo "---"
 
           get_count() {
@@ -160,7 +239,8 @@ jobs:
           }
 
           OVERALL_FAIL=0
-          for img in $IMAGES; do
+          while IFS=$'\t' read -r img BASE_IMG; do
+            [ -n "$img" ] || continue
             echo ""
             echo "=== Scanning: $img ==="
 
@@ -211,10 +291,6 @@ jobs:
             fi
 
             if [ "$BLOCKING_COUNT" -gt 0 ]; then
-              # Check if this is a version bump — find the base image for the same image name
-              img_name="${img%%:*}"
-              BASE_IMG=$(echo "$BASE_IMAGES" | grep "^${img_name}:" | head -1 || true)
-
               if [ -n "$BASE_IMG" ]; then
                 echo "Version bump detected: $BASE_IMG → $img"
                 echo "Scanning base image for comparison..."
@@ -233,7 +309,7 @@ jobs:
               echo "::warning::$img has $BLOCKING_COUNT fixable ${FAIL_THRESHOLD}+ vulnerabilities (Critical=$CRITICAL High=$HIGH Medium=$MEDIUM Low=$LOW)"
               OVERALL_FAIL=1
             fi
-          done
+          done <<<"$TARGETS"
 
           if [ "$OVERALL_FAIL" -eq 1 ]; then
             echo "::error::One or more images could not be scanned or have fixable vulnerabilities at or above $FAIL_THRESHOLD severity."

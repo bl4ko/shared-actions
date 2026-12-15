@@ -20,12 +20,14 @@ def _results(vulns, pkg=None, groups=None):
 class TestOsvGate(unittest.TestCase):
     def test_fixable_filtering(self):
         deb13 = {"affected": [{"package": {"ecosystem": "Debian:13"}, "versions": ["1"], "ranges": [{"events": [{"fixed": "2"}]}]}]}
+        deb13_range_only = {"affected": [{"package": {"ecosystem": "Debian:13"}, "ranges": [{"events": [{"introduced": "0"}, {"fixed": "2"}]}]}]}
         go_fix = {"affected": [{"package": {"ecosystem": "Go"}, "ranges": [{"events": [{"introduced": "0"}, {"fixed": "1.2"}]}]}]}
         go_unfixed = {"affected": [{"package": {"ecosystem": "Go"}, "ranges": [{"events": [{"introduced": "0"}]}]}]}
         cases = [
             (deb13, {"name": "p", "version": "1", "ecosystem": "Debian:13"}, True),
             (deb13, {"name": "p", "version": "1", "ecosystem": "Debian:12"}, False),
             (deb13, {"name": "src", "os_package_name": "bin", "version": "2", "ecosystem": "Debian:13"}, False),
+            (deb13_range_only, {"name": "src", "os_package_name": "bin", "version": "1", "ecosystem": "Debian:13"}, True),
             (go_fix, {"commit": "abc123"}, True),
             (go_unfixed, {"name": "m", "version": "1", "ecosystem": "Go"}, False),
         ]

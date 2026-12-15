@@ -33,13 +33,12 @@ def bucket_label(label):
 def fixable(vulnerability, package):
     ecosystem = package.get("ecosystem")
     version = package.get("version")
-    source_mapped = package.get("os_package_name") not in (None, package.get("name"))
     for affected in vulnerability.get("affected", []):
         aff_eco = affected.get("package", {}).get("ecosystem")
         if ecosystem and aff_eco and aff_eco != ecosystem:
             continue
         versions = affected.get("versions", [])
-        if version is not None and (versions or source_mapped) and version not in versions:
+        if version is not None and versions and version not in versions:
             continue
         if any(e.get("fixed") for r in affected.get("ranges", []) for e in r.get("events", [])):
             return True

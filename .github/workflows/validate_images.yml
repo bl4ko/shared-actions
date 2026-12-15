@@ -35,16 +35,17 @@ jobs:
       - name: Login to GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || github.token }}
-        run: crane auth login ghcr.io -u "$GITHUB_ACTOR" -p "$GHCR_TOKEN"
+        run: printf '%s\n' "$GHCR_TOKEN" | crane auth login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Login to Harbor
         env:
           HARBOR_USERNAME: ${{ secrets.HARBOR_USERNAME }}
           HARBOR_PASSWORD: ${{ secrets.HARBOR_PASSWORD }}
         if: env.HARBOR_USERNAME != '' && env.HARBOR_PASSWORD != ''
-        run: crane auth login harbor.xqx.uk -u "$HARBOR_USERNAME" -p "$HARBOR_PASSWORD"
+        run: printf '%s\n' "$HARBOR_PASSWORD" | crane auth login harbor.xqx.uk -u "$HARBOR_USERNAME" --password-stdin
 
       - name: Extract and validate image references
+        shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -53,24 +54,103 @@ jobs:
 
           if [ -z "$BASE_SHA" ]; then
             PINNED_ONLY=1
-            CHANGED_FILES=$(git ls-files '*.yml' '*.yaml' ':!:**/charts/**')
+            FILE_CMD=(git ls-files -z '*.yml' '*.yaml' ':!:**/charts/**')
           else
-            CHANGED_FILES=$(git diff --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.yml' '*.yaml')
+            PINNED_ONLY=0
+            FILE_CMD=(git diff -z --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.yml' '*.yaml')
           fi
 
-          if [ -z "$CHANGED_FILES" ]; then
-            echo "No YAML files changed."
-            exit 0
-          fi
+          IMAGES=$("${FILE_CMD[@]}" | python3 - "$PINNED_ONLY" <<'PYTHON'
+          import os, re, sys
 
-          # Extract unique image references from changed files
-          IMAGES=$(echo "$CHANGED_FILES" | xargs grep -hE '^\s*(image|value):\s*\S+' 2>/dev/null \
-            | grep -oE '[a-zA-Z0-9._/-]+:[a-zA-Z0-9._-]+(@sha256:[a-f0-9]{64})?' \
-            | grep -E '^[a-z]' \
-            | grep -vE '^\s*#' \
-            | grep '/' \
-            | sort -u)
-          [ -n "${PINNED_ONLY:-}" ] && IMAGES=$(echo "$IMAGES" | grep '@sha256:' || true)
+          pinned_only = sys.argv[1] == "1"
+          paths = [p.decode("utf-8", "surrogateescape") for p in sys.stdin.buffer.read().split(b"\0") if p]
+          if not paths:
+              sys.exit(0)
+
+          IMG_RE = re.compile(
+              r"^(?:[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?(?::[0-9]+)?/)?"
+              r"[a-z0-9]+(?:[._/-][a-z0-9]+)*"
+              r"(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?"
+              r"(?:@sha256:[a-f0-9]{64})?$"
+          )
+          LINE_RE = re.compile(r"^(\s*)(?:-\s+)?(image|value|repository|tag|digest)\s*:\s*(.*)$")
+
+          def clean_val(raw):
+              val = raw.strip()
+              if not val or val.startswith("#"):
+                  return ""
+              if val[0] in ("'", '"'):
+                  q = val[0]
+                  end = val.find(q, 1)
+                  val = val[1:end] if end != -1 else val[1:]
+              else:
+                  val = val.split(" #", 1)[0].strip()
+              if any(tok in val for tok in ("{{", "}}", "${", "<", ">", " ")):
+                  return ""
+              return val
+
+          def is_image(val, require_slash=False):
+              if not val or "://" in val:
+                  return False
+              if require_slash and "/" not in val:
+                  return False
+              if ":" not in val and "@sha256:" not in val:
+                  return False
+              return bool(IMG_RE.match(val))
+
+          found = set()
+          for path in paths:
+              if not os.path.isfile(path):
+                  continue
+              with open(path, "r", encoding="utf-8", errors="replace") as f:
+                  text = f.read()
+              block_indent = None
+              repo = tag = digest = ""
+              def flush():
+                  nonlocal block_indent, repo, tag, digest
+                  if repo:
+                      ref = f"{repo}:{tag}" if tag else repo
+                      if digest:
+                          ref = f"{ref}{digest}" if digest.startswith("@") else f"{ref}@{digest}"
+                      if is_image(ref):
+                          found.add(ref)
+                  block_indent = None
+                  repo = tag = digest = ""
+              for line in text.splitlines():
+                  stripped = line.lstrip()
+                  if not stripped or stripped.startswith("#"):
+                      continue
+                  indent = len(line) - len(stripped)
+                  if block_indent is not None and indent <= block_indent:
+                      flush()
+                  m = LINE_RE.match(line)
+                  if not m:
+                      continue
+                  key, val = m.group(2), clean_val(m.group(3))
+                  if key == "image":
+                      flush()
+                      if not val:
+                          block_indent = indent
+                      elif is_image(val):
+                          found.add(val)
+                  elif key == "value":
+                      if is_image(val, require_slash=True):
+                          found.add(val)
+                  elif block_indent is not None and indent > block_indent:
+                      if key == "repository":
+                          repo = val
+                      elif key == "tag":
+                          tag = val
+                      elif key == "digest":
+                          digest = val
+              flush()
+
+          for img in sorted(found):
+              if not pinned_only or "@sha256:" in img:
+                  print(img)
+          PYTHON
+          )
 
           if [ -z "$IMAGES" ]; then
             echo "No image references found in changed files."
@@ -82,7 +162,8 @@ jobs:
           echo "---"
 
           FAILED=0
-          for img in $IMAGES; do
+          while IFS= read -r img; do
+            [ -n "$img" ] || continue
             echo -n "Checking $img ... "
             if timeout 60 crane manifest "$img" > /dev/null 2>&1; then
               echo "OK"
@@ -90,7 +171,7 @@ jobs:
               echo "FAILED"
               FAILED=1
             fi
-          done
+          done <<<"$IMAGES"
 
           if [ "$FAILED" -eq 1 ]; then
             echo "::error::One or more image references are not accessible."
