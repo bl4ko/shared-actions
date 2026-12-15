@@ -60,7 +60,7 @@ jobs:
             FILE_CMD=(git diff -z --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.yml' '*.yaml')
           fi
 
-          IMAGES=$("${FILE_CMD[@]}" | python3 - "$PINNED_ONLY" <<'PYTHON'
+          cat > "$RUNNER_TEMP/extract_images.py" <<'PYTHON'
           import os, re, sys
 
           pinned_only = sys.argv[1] == "1"
@@ -150,7 +150,8 @@ jobs:
               if not pinned_only or "@sha256:" in img:
                   print(img)
           PYTHON
-          )
+
+          IMAGES=$("${FILE_CMD[@]}" | python3 "$RUNNER_TEMP/extract_images.py" "$PINNED_ONLY")
 
           if [ -z "$IMAGES" ]; then
             echo "No image references found in changed files."

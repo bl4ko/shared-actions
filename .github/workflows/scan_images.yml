@@ -75,7 +75,7 @@ jobs:
 
           git config --global --add safe.directory "$PWD"
 
-          TARGETS=$(git diff -z --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.yml' '*.yaml' | python3 - "$BASE_SHA" <<'PYTHON'
+          cat > "$RUNNER_TEMP/extract_images.py" <<'PYTHON'
           import os, re, subprocess, sys
 
           base_sha = sys.argv[1]
@@ -191,7 +191,8 @@ jobs:
           for img in sorted(targets):
               print(f"{img}\t{targets[img]}")
           PYTHON
-          )
+
+          TARGETS=$(git diff -z --name-only --diff-filter=ACMR "$BASE_SHA" "$HEAD_SHA" -- '*.yml' '*.yaml' | python3 "$RUNNER_TEMP/extract_images.py" "$BASE_SHA")
 
           if [ -z "$TARGETS" ]; then
             echo "No new or changed image references to scan."
