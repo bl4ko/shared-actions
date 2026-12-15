@@ -19,6 +19,7 @@ FILES = {
     "t.service.j2": "# {{ ansible_managed }}\n[Unit]\n# unit comment\nDescription={{ name }}\n",
     "t.alloy.j2": "// alloy header\n{% if on %}\nstage.replace {\n  expression = `://not-a-comment`\n}\n// second comment\n{% endif %}\n",
     "t.prom.j2": "# HELP metric_total Help line\n# TYPE metric_total counter\n# real prom comment\nmetric_total {{ n }}\n",
+    "nginx.conf.j2": "server { listen 80; }\n# real comment\n",
     "plain.j2": "{# multi\nline #}\nhello {{ world }}\n",
 }
 
@@ -41,6 +42,7 @@ def main():
             ("c.yaml", 1),
             ("d.ts", 2), ("d.ts", 4),
             ("e.yaml", 2), ("e.yaml", 3),
+            ("nginx.conf.j2", 2),
             ("plain.j2", 1),
             ("t.alloy.j2", 1), ("t.alloy.j2", 6),
             ("t.prom.j2", 3),
@@ -64,6 +66,7 @@ def main():
         assert Path(root, "t.prom.j2").read_text() == "# HELP metric_total Help line\n# TYPE metric_total counter\nmetric_total {{ n }}\n"
         assert Path(root, "t.alloy.j2").read_text() == "{% if on %}\nstage.replace {\n  expression = `://not-a-comment`\n}\n{% endif %}\n"
         assert Path(root, "t.service.j2").read_text() == "# {{ ansible_managed }}\n[Unit]\nDescription={{ name }}\n"
+        assert Path(root, "nginx.conf.j2").read_text() == "server { listen 80; }\n"
         assert run(root, "check").returncode == 1
         run(root, "update")
         assert json.loads(Path(root, ".comment-baseline.json").read_text()) == {}
