@@ -193,6 +193,17 @@ class WorkflowTest(unittest.TestCase):
         reusable = "on:\n  workflow_call:\n  schedule:\njobs:\n  a:\n    runs-on: x\n    timeout-minutes: 1\n"
         self.assertEqual(check({}, {".github/workflows/ok.yml": WF_OK, ".github/workflows/r.yml": reusable}), [])
 
+    def test_job_level_concurrency(self):
+        ok = ("on: [push]\njobs:\n"
+              "  a:\n    concurrency: {group: a, cancel-in-progress: false}\n    uses: ./.github/workflows/r.yml\n"
+              "  b:\n    concurrency:\n      group: b\n    uses: ./.github/workflows/r.yml\n")
+        partial = ("on: [push]\njobs:\n"
+                   "  a:\n    concurrency: {group: a}\n    uses: ./.github/workflows/r.yml\n"
+                   "  b:\n    uses: ./.github/workflows/r.yml\n")
+        self.assertEqual(check({}, {".github/workflows/ok.yml": ok}), [])
+        self.assertEqual(msgs(check({}, {".github/workflows/p.yml": partial})),
+                         [(".github/workflows/p.yml", 1, "workflow has no top-level concurrency")])
+
     def test_changed_scope(self):
         old = "on: push\njobs:\n  a:\n    runs-on: x\n"
         head = {".github/workflows/o.yml": old.replace("x\n", "y\n")}

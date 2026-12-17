@@ -130,9 +130,18 @@ def parse_diff(text):
 
 def workflow_findings(path, lines):
     out = []
-    if not re.search(r"^concurrency:", "\n".join(lines), re.M) and "workflow_call" not in triggers(lines):
+    job_list = jobs(lines)
+    all_jobs_have_concurrency = bool(job_list) and all(
+        "concurrency" in {p.split(":", 1)[0].strip() for p in props}
+        for _, _, props in job_list
+    )
+    if (
+        not re.search(r"^concurrency:", "\n".join(lines), re.M)
+        and not all_jobs_have_concurrency
+        and "workflow_call" not in triggers(lines)
+    ):
         out.append((1, MSG["concurrency"]))
-    for name, n, props in jobs(lines):
+    for name, n, props in job_list:
         keys = {p.split(":", 1)[0].strip() for p in props}
         if "uses" not in keys and "timeout-minutes" not in keys:
             out.append((n, MSG["timeout"].format(job=name)))
