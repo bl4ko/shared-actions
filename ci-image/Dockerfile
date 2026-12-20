@@ -7,7 +7,7 @@ RUN git init /src && \
     git -C /src fetch --depth 1 https://github.com/gitleaks/gitleaks.git "${GITLEAKS_COMMIT}" && \
     git -C /src checkout --detach FETCH_HEAD
 WORKDIR /src
-RUN go get github.com/klauspost/compress@v1.20.5 golang.org/x/crypto@v0.59.0 golang.org/x/text@v0.44.0 github.com/andybalholm/brotli@v1.3.0 && \
+RUN go get github.com/klauspost/compress@v1.21.0 golang.org/x/crypto@v0.62.0 golang.org/x/text@v0.45.0 github.com/andybalholm/brotli@v1.3.0 && \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
       -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" \
       -o /out/gitleaks .
@@ -23,11 +23,11 @@ ARG CRANE_VERSION=v0.22.1
 ARG CRANE_SHA256_AMD64=0ab7a1d6932a213aed964ce97666c3077fe691c8606413674a8b3e0b9ec4cda0
 ARG CRANE_SHA256_ARM64=898c0cff975f898a33e8c4580bdafb0e7c02c7faa33374e946762f97c4ab7110
 # renovate: datasource=github-releases depName=google/osv-scanner
-ARG OSV_SCANNER_VERSION=v2.7.1
+ARG OSV_SCANNER_VERSION=v2.8.0
 ARG OSV_SCANNER_SHA256_AMD64=fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8
 ARG OSV_SCANNER_SHA256_ARM64=983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=v1.37.3
+ARG KUBECTL_VERSION=v1.38.0
 ARG KUBECTL_SHA256_AMD64=9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c
 ARG KUBECTL_SHA256_ARM64=da160b41491cc5c5e575d78bb665810fb900f70fad666d834094b24ec56d304f
 # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize extractVersion=kustomize/(?<version>.+)
@@ -35,19 +35,19 @@ ARG KUSTOMIZE_VERSION=v5.8.3
 ARG KUSTOMIZE_SHA256_AMD64=cb9e31198d3f63b44848bd0afc4c8efc56e6cfef9c93a4a39a211940e6decd61
 ARG KUSTOMIZE_SHA256_ARM64=9867b76482cfc6d25b546abc1d2b5a32bd137505aba640649b4b378f64f6d68f
 # renovate: datasource=github-releases depName=argoproj/argo-cd
-ARG ARGOCD_VERSION=v3.6.4
+ARG ARGOCD_VERSION=v3.6.7
 ARG ARGOCD_SHA256_AMD64=918edd91b3e2d5444fc0c682336707cf3fd9eca73bb80a95b890a46494ebef7c
 ARG ARGOCD_SHA256_ARM64=805dc42b103d5cd5d065d7740d106c04a0bc1f29b14b3413236068a6107ee7fb
 # renovate: datasource=github-releases depName=cli/cli
-ARG GH_CLI_VERSION=2.106.1
+ARG GH_CLI_VERSION=2.108.0
 ARG GH_CLI_SHA256_AMD64=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
 ARG GH_CLI_SHA256_ARM64=b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024
 # renovate: datasource=github-releases depName=mikefarah/yq
-ARG YQ_VERSION=v4.54.3
+ARG YQ_VERSION=v4.55.1
 ARG YQ_SHA256_AMD64=129534601871538efe0ba4c5e62a34fb1d5f469bcb975c4fddeb467d82974973
 ARG YQ_SHA256_ARM64=89f69310b61b68d1245065a1241d1fc843f7a36cd6103ffd77ad987613bd1b67
 # renovate: datasource=github-tags depName=docker/cli extractVersion=^v(?<version>.+)$
-ARG DOCKER_VERSION=29.10.1
+ARG DOCKER_VERSION=29.10.2
 ARG DOCKER_SHA256_AMD64=061642059fa7f2ed9b2f04a327a951cff4249585cf04b2661c2a6539197c9962
 ARG DOCKER_SHA256_ARM64=a38c8a9ef6d17bce07499bfd3a3688542274769dc3b4f75c06ea2705fe65053e
 # renovate: datasource=github-releases depName=docker/buildx
@@ -55,7 +55,7 @@ ARG BUILDX_VERSION=v0.39.1
 ARG BUILDX_SHA256_AMD64=903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4
 ARG BUILDX_SHA256_ARM64=05c88e0f9152825e609a1cdb391faf14d5f94d23d071eaecb87bae69d98da8b8
 # renovate: datasource=github-releases depName=sigstore/cosign
-ARG COSIGN_VERSION=v3.1.6
+ARG COSIGN_VERSION=v3.1.7
 ARG COSIGN_SHA256_AMD64=318a99ade4156a0c4113aa983b46c0a0830fa7896a096c63121ee47b610a94c6
 ARG COSIGN_SHA256_ARM64=bbb2ebc765f483cf9fac42da8763dddc2b55b350ee12ea0c44a520a6d6d52334
 # renovate: datasource=github-releases depName=aquasecurity/trivy
