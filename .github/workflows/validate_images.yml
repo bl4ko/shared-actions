@@ -108,7 +108,7 @@ jobs:
               block_indent = None
               repo = tag = digest = ""
               def flush():
-                  nonlocal block_indent, repo, tag, digest
+                  global block_indent, repo, tag, digest
                   if repo:
                       ref = f"{repo}:{tag}" if tag else repo
                       if digest:
