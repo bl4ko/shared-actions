@@ -74,7 +74,7 @@ jobs:
               r"(?::[A-Za-z0-9_][A-Za-z0-9._-]{0,127})?"
               r"(?:@sha256:[a-f0-9]{64})?$"
           )
-          LINE_RE = re.compile(r"^(\s*)(?:-\s+)?(image|value|repository|tag|digest)\s*:\s*(.*)$")
+          LINE_RE = re.compile(r"^(\s*)(?:-\s+)?(image|value|registry|repository|tag|digest)\s*:\s*(.*)$")
 
           def clean_val(raw):
               val = raw.strip()
@@ -106,17 +106,18 @@ jobs:
               with open(path, "r", encoding="utf-8", errors="replace") as f:
                   text = f.read()
               block_indent = None
-              repo = tag = digest = ""
+              registry = repo = tag = digest = ""
               def flush():
-                  global block_indent, repo, tag, digest
+                  global block_indent, registry, repo, tag, digest
                   if repo:
-                      ref = f"{repo}:{tag}" if tag else repo
+                      name = f"{registry}/{repo}" if registry else repo
+                      ref = f"{name}:{tag}" if tag else name
                       if digest:
                           ref = f"{ref}{digest}" if digest.startswith("@") else f"{ref}@{digest}"
                       if is_image(ref):
                           found.add(ref)
                   block_indent = None
-                  repo = tag = digest = ""
+                  registry = repo = tag = digest = ""
               for line in text.splitlines():
                   stripped = line.lstrip()
                   if not stripped or stripped.startswith("#"):
@@ -138,7 +139,9 @@ jobs:
                       if is_image(val, require_slash=True):
                           found.add(val)
                   elif block_indent is not None and indent > block_indent:
-                      if key == "repository":
+                      if key == "registry":
+                          registry = val
+                      elif key == "repository":
                           repo = val
                       elif key == "tag":
                           tag = val

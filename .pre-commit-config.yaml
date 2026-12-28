@@ -53,3 +53,9 @@ repos:
         language: system
         pass_filenames: false
         files: ^ci-image/(test_)?osv_gate\.py$
+      - id: extract-images-test
+        name: image reference parser self-test
+        entry: python3 ci-image/test_extract_images.py
+        language: system
+        pass_filenames: false
+        files: ^(ci-image/test_extract_images\.py|\.github/workflows/(scan|validate)_images\.yml)$
