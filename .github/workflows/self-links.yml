@@ -1,0 +1,12 @@
+name: Links
+permissions:
+  contents: read
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "00 18 * * *"
+jobs:
+  links:
+    uses: ./.github/workflows/links.yml
+    with:
+      environment: main
