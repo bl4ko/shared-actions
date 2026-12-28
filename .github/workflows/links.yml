@@ -9,7 +9,7 @@ on:
         type: string
         default: "ubuntu-latest"
       environment:
-        description: Environment of the caller repo that holds the App secrets
+        description: Caller environment with the App secrets; the caller still maps them by name
         required: false
         type: string
         default: ""
