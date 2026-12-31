@@ -24,7 +24,7 @@ on:
       container-image:
         required: false
         type: string
-        default: "ghcr.io/bl4ko/ci-tools:v1.24.0@sha256:11400d2e5d614e72271e82ef6e9289679e54e4377a731966c7a90dc8bada5961"
+        default: "ghcr.io/bl4ko/ci-tools:v1.24.1@sha256:5b65804b783cca081dad3735d38a49889beb6341cdb29a4b470a313298f889d7"
 
 permissions:
   contents: read
