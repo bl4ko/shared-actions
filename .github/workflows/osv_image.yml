@@ -67,17 +67,59 @@ jobs:
           trap 'rm -f "$tarball"' EXIT
           docker save "$IMAGE" -o "$tarball"
           chmod 644 "$tarball"
-          docker run --rm \
+          docker run --rm -i \
             -v "$tarball:/scan/image.tar:ro" \
             -e FAIL_THRESHOLD="$FAIL_THRESHOLD" \
-            "$CI_TOOLS_IMAGE" sh -eu -c '
-              osv-scanner scan image --archive /scan/image.tar || true
-              code=0
-              osv-scanner scan image --archive /scan/image.tar \
-                --format json --output /tmp/osv-results.json || code=$?
-              case "$code" in
-                0|1) ;;
-                *) echo "::error::osv-scanner could not scan image (exit $code)"; exit "$code" ;;
-              esac
-              osv-gate /tmp/osv-results.json "$FAIL_THRESHOLD"
-            '
+            "$CI_TOOLS_IMAGE" sh -eu <<'EOF'
+          code=0
+          osv-scanner scan image --archive /scan/image.tar \
+            --format json --output-file /tmp/osv-results.json || code=$?
+          case "$code" in
+            0|1) ;;
+            *) echo "::error::osv-scanner could not scan image (exit $code)"; exit "$code" ;;
+          esac
+          jq -r '
+            def bucket_label:
+              gsub("^\\s+|\\s+$"; "") | ascii_upcase |
+              if . == "CRITICAL" then "critical"
+              elif . == "HIGH" then "high"
+              elif . == "MEDIUM" or . == "MODERATE" then "medium"
+              elif . == "LOW" then "low"
+              else null end;
+            def bucket($score; $labels):
+              (try ($score | tonumber) catch null) as $n |
+              if ($n | type) == "number" and $n > 0 and $n <= 10 then
+                if $n >= 9.0 then "critical"
+                elif $n >= 7.0 then "high"
+                elif $n >= 4.0 then "medium"
+                else "low" end
+              else
+                ([$score, $labels[]] | map(select(. != null) | tostring | bucket_label) | map(select(. != null)) | first) // "unknown"
+              end;
+            [
+              (.results // [])[] |
+              [(.packages // [])[] | select(((.groups // []) | length) > 0 or ((.vulnerabilities // []) | length) > 0)] |
+              unique_by([.package.ecosystem, .package.name, .package.version, (.package.commit // "")])[] |
+              ((.vulnerabilities // []) | map(select(.id != null) | {key: (.id | tostring), value: ((.database_specific | objects | .severity) // null)}) | from_entries) as $vsev |
+              ((.groups // []) | map(.ids // []) | add // [] | map(select(. != null))) as $grouped |
+              (
+                [(.groups // [])[] | bucket(.max_severity; [(.ids // [])[] | $vsev[.]])] +
+                [(.vulnerabilities // [])[] | select((.id as $id | $grouped | index($id)) == null) | bucket(null; [(.database_specific | objects | .severity) // null])]
+              ) as $sevs |
+              select(($sevs | length) > 0) |
+              $sevs
+            ] as $pkgs |
+            ([$pkgs[][]]) as $all |
+            if ($all | length) == 0 then
+              "No issues found"
+            else
+              "Total \($pkgs | length) packages affected by \($all | length) known vulnerabilities (" +
+              "\([$all[] | select(. == "critical")] | length) Critical, " +
+              "\([$all[] | select(. == "high")] | length) High, " +
+              "\([$all[] | select(. == "medium")] | length) Medium, " +
+              "\([$all[] | select(. == "low")] | length) Low, " +
+              "\([$all[] | select(. == "unknown")] | length) Unknown)."
+            end
+          ' /tmp/osv-results.json
+          osv-gate /tmp/osv-results.json "$FAIL_THRESHOLD"
+          EOF
